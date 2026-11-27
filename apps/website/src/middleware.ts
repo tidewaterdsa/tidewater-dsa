@@ -63,8 +63,10 @@ const isCacheable = (request: Request, isProduction: boolean): boolean => {
 
 export const onRequest = defineMiddleware(async (context, next) => {
   const isProduction = context.locals.runtime?.env.ENVIRONMENT === "production"
-  const cacheable = isCacheable(context.request, isProduction)
-  const cache = caches.default
+  // `astro dev` picks up ENVIRONMENT=production from wrangler.jsonc but runs in
+  // Node, which has no Workers cache.
+  const cache = typeof caches === "undefined" ? null : caches.default
+  const cacheable = cache !== null && isCacheable(context.request, isProduction)
 
   if (cacheable) {
     const hit = await cache.match(context.request)
@@ -85,7 +87,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
   const ttl =
     cacheable && response.status === 200 ? edgeTtlFrom(response) : null
 
-  if (ttl !== null) {
+  if (cache && ttl !== null) {
     response.headers.set("X-Edge-Cache", "MISS")
 
     /**
