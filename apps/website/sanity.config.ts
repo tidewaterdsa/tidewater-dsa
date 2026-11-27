@@ -43,6 +43,8 @@ export default defineConfig({
   projectId: projectId,
   dataset: dataset,
   theme: dsaTheme,
+  releases: { enabled: false },
+  scheduledDrafts: { enabled: false },
   plugins: [
     structureTool({ structure }),
     presentationTool({
