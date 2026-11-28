@@ -20,6 +20,11 @@ interface FetchOptions {
 
 type RawFetchOptions = Omit<FetchOptions, "cache">
 
+interface EventsPage {
+  items?: GoogleCalendarEvent[]
+  nextPageToken?: string
+}
+
 const fetchFromGoogle = async ({
   calendarId,
   apiKey,
@@ -35,19 +40,32 @@ const fetchFromGoogle = async ({
   // Expand recurring events into individual instances so the calendar grid renders each occurrence as its own row
   url.searchParams.set("singleEvents", "true")
   url.searchParams.set("orderBy", "startTime")
-  url.searchParams.set("maxResults", "250")
+  url.searchParams.set("maxResults", "2500")
 
-  const res = await fetch(url, {
-    headers: { Accept: "application/json" },
-  })
+  const items: GoogleCalendarEvent[] = []
+  let pageToken: string | undefined
 
-  if (!res.ok) {
-    const body = await res.text().catch(() => "")
-    throw new Error(`Google Calendar API ${res.status}: ${body.slice(0, 400)}`)
-  }
+  // Google may page well under maxResults, so always follow the token.
+  do {
+    if (pageToken) url.searchParams.set("pageToken", pageToken)
 
-  const data = (await res.json()) as { items?: GoogleCalendarEvent[] }
-  return (data.items ?? []).filter((e) => e.status !== "cancelled")
+    const res = await fetch(url, {
+      headers: { Accept: "application/json" },
+    })
+
+    if (!res.ok) {
+      const body = await res.text().catch(() => "")
+      throw new Error(
+        `Google Calendar API ${res.status}: ${body.slice(0, 400)}`
+      )
+    }
+
+    const data = (await res.json()) as EventsPage
+    items.push(...(data.items ?? []))
+    pageToken = data.nextPageToken
+  } while (pageToken)
+
+  return items.filter((e) => e.status !== "cancelled")
 }
 
 /**
