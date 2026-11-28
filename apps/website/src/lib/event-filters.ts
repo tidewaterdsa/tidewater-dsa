@@ -130,20 +130,25 @@ export const filtersFromSearchParams = (
   }
 }
 
-/** Extract unique, sorted working group and topic lists from a set of events. */
+/** Extract the event types, working groups and topics actually used by a set of events. */
 export const deriveFilterOptions = (
   events: SerializedEvent[]
 ): {
+  // A set, not a sorted list: chips keep the order the types have in Sanity
+  eventTypes: Set<string>
   workingGroups: string[]
   topics: string[]
 } => {
+  const eventTypeSet = new Set<string>()
   const workingGroupSet = new Set<string>()
   const topicSet = new Set<string>()
   for (const e of events) {
+    if (e.eventType) eventTypeSet.add(e.eventType)
     if (e.workingGroup) workingGroupSet.add(e.workingGroup)
     for (const t of e.topics) topicSet.add(t)
   }
   return {
+    eventTypes: eventTypeSet,
     workingGroups: [...workingGroupSet].sort((a, b) => a.localeCompare(b)),
     topics: [...topicSet].sort((a, b) => a.localeCompare(b)),
   }

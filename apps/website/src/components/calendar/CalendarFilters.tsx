@@ -134,9 +134,19 @@ export const CalendarFilters = ({
   filteredCount,
   totalCount,
 }: CalendarFiltersProps) => {
-  const { workingGroups: eventWorkingGroups, topics } = useMemo(
-    () => deriveFilterOptions(events),
-    [events]
+  const {
+    eventTypes: usedEventTypes,
+    workingGroups: eventWorkingGroups,
+    topics,
+  } = useMemo(() => deriveFilterOptions(events), [events])
+
+  // Sanity returns every defined type; only offer the ones some event uses
+  const visibleEventTypes = useMemo(
+    () =>
+      eventTypes.filter((t): t is typeof t & { label: string; value: string } =>
+        Boolean(t.label && t.value && usedEventTypes.has(t.value))
+      ),
+    [eventTypes, usedEventTypes]
   )
 
   const workingGroupLabelFor = useMemo(() => {
@@ -260,32 +270,28 @@ export const CalendarFilters = ({
         </div>
       </div>
 
-      {eventTypes.length > 0 && (
+      {visibleEventTypes.length > 0 && (
         <div className="flex flex-wrap gap-2">
-          {eventTypes
-            .filter((t): t is typeof t & { label: string; value: string } =>
-              Boolean(t.label && t.value)
+          {visibleEventTypes.map((type) => {
+            const isActive = value.eventTypes.includes(type.value)
+            const style = getEventTypeStyle(type.color)
+            return (
+              <Button
+                key={type.value}
+                variant="editorial-chip"
+                size="sm"
+                className="text-xs"
+                onClick={() => toggleEventType(type.value)}
+                aria-pressed={isActive}
+              >
+                <span
+                  className={cn("h-2 w-2 rounded-full", style.dot)}
+                  aria-hidden
+                />
+                {type.label}
+              </Button>
             )
-            .map((type) => {
-              const isActive = value.eventTypes.includes(type.value)
-              const style = getEventTypeStyle(type.color)
-              return (
-                <Button
-                  key={type.value}
-                  variant="editorial-chip"
-                  size="sm"
-                  className="text-xs"
-                  onClick={() => toggleEventType(type.value)}
-                  aria-pressed={isActive}
-                >
-                  <span
-                    className={cn("h-2 w-2 rounded-full", style.dot)}
-                    aria-hidden
-                  />
-                  {type.label}
-                </Button>
-              )
-            })}
+          })}
         </div>
       )}
 
