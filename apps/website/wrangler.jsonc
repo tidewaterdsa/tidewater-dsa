@@ -30,6 +30,17 @@
       "preview_id": "47e565590c6b46e48b5cb9965d1a27b2",
     },
   ],
+  // Studio change log. Append-only; see "Change log" in the README.
+  "d1_databases": [
+    {
+      "binding": "CHANGE_LOG_DB",
+      "database_name": "tidewater-dsa-change-log",
+      "database_id": "13bc40ea-848b-446b-811a-98a7e5a2d719",
+      "migrations_dir": "migrations",
+    },
+  ],
+  // Hourly missed-change check; checkpoints ride along.
+  "triggers": { "crons": ["7 * * * *"] },
   "env": {
     "staging": {
       "name": "tidewater-dsa-staging",
@@ -51,6 +62,9 @@
           "preview_id": "fac3c337e8684b75b86c9866e830e836",
         },
       ],
+      // The change log is production only, so wrangler's warning that
+      // CHANGE_LOG_DB isn't bound here is expected. Crons inherit, so empty them.
+      "triggers": { "crons": [] },
       "observability": {
         "enabled": true,
         "logs": {

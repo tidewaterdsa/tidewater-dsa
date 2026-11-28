@@ -9,6 +9,7 @@ import { StudioLayout } from "./sanity/components/StudioLayout"
 import { StudioFormInput } from "./sanity/components/publish-reminder/StudioFormInput"
 import { structure, SINGLETON_TYPES } from "./sanity/structure"
 import { customizeEventsStructure } from "./sanity/tools/customize-events/structure"
+import { changeLogTool } from "./sanity/tools/change-log"
 import {
   CUSTOMIZE_TOOL_NAME,
   EVENT_CUSTOMIZATION_TEMPLATE_ID,
@@ -45,6 +46,8 @@ export default defineConfig({
   theme: dsaTheme,
   releases: { enabled: false },
   scheduledDrafts: { enabled: false },
+  // Token rather than cookie, so the Change Log tool can prove who's asking.
+  auth: { loginMethod: "token" },
   plugins: [
     structureTool({ structure }),
     presentationTool({
@@ -98,6 +101,7 @@ export default defineConfig({
     }),
     ...(isDev ? [visionTool()] : []),
   ],
+  tools: (prev) => [...prev, changeLogTool],
   schema: {
     types: schemaTypes,
     templates: (prev) => [

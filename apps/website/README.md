@@ -23,7 +23,7 @@ apps/website/
 │   ├── schemas/           # Document and object type definitions
 │   ├── queries/           # Shared GROQ queries
 │   ├── components/        # Custom Studio input components
-│   └── tools/             # Custom Studio tools (Customize Events)
+│   └── tools/             # Custom Studio tools (Customize Events, Change Log)
 ├── src/
 │   ├── components/        # App-specific Astro and React components
 │   │   ├── calendar/      # Events page calendar components
@@ -34,7 +34,9 @@ apps/website/
 │   ├── pages/             # File-based routes (incl. 404.astro)
 │   ├── styles/            # Global CSS extensions
 │   ├── types/             # Shared domain types
-│   └── middleware.ts      # noindex + security headers on every SSR route
+│   ├── middleware.ts      # noindex + security headers on every SSR route
+│   └── worker.ts          # Worker entrypoint: Astro plus the change log's cron
+├── migrations/            # D1 schema for the change log
 ├── astro.config.mjs
 ├── wrangler.jsonc         # Workers config (CACHE + ASSETS bindings, env vars)
 └── sanity.config.ts       # Embedded Studio config with Presentation tool
@@ -598,6 +600,160 @@ There is deliberately no `script-src` policy yet. The Action Network widget
 injects a remote script and stylesheet and the Studio uses inline scripts, so a
 strict policy breaks both and needs its own pass.
 
+## Change log
+
+The **Change Log** tool in the Studio (`/admin/change-log`) shows every change
+made in the Studio: who made it, when, and the before and after of each field.
+That covers every draft save, publish, unpublish, delete and image upload, plus
+changes to the project's member list. Any Studio user can read it. Nobody can
+edit or delete it from the Studio, administrators included.
+
+It lives in Cloudflare D1, not Sanity. Sanity's own history keeps 3 days on the
+free plan (90 on Growth), and it sits in the dataset Sanity administrators
+control.
+
+It runs in **production only**. Staging content is test data, and the free plan
+has no webhook to spare for it (see [Limits](#limits)). On staging the tool says
+it isn't set up. Test changes to it locally with
+[`change-log:listen`](#locally).
+
+### How it works
+
+| Piece                                      | Does                                                                                   |
+| ------------------------------------------ | -------------------------------------------------------------------------------------- |
+| Sanity webhook → `/api/change-log/ingest`  | Records each create/update/delete with the user who made it, and a field-by-field diff |
+| `migrations/0001_change_log.sql`           | Insert-only table; triggers reject every `UPDATE` and `DELETE`                         |
+| Hash chain (`src/lib/change-log/chain.ts`) | Each entry's hash covers its contents plus the previous entry's hash                   |
+| Hourly cron (`src/worker.ts`)              | Logs anything the webhook missed, records member/role changes, writes checkpoints      |
+| Discord channel                            | Gets missed-change and member alerts, plus each checkpoint's hash                      |
+| `scripts/verify-change-log.mjs`            | Re-checks the whole chain against the hashes posted to Discord                         |
+
+Sanity retries a failed delivery only twice, 30 seconds apart, so missed
+deliveries are expected now and then. Two checks catch them. Every delivery
+checks that the document's previous revision is the last one logged. The hourly
+cron also compares every document's current revision with the log. Either check
+records a **missed change** with whatever Sanity's history still has about who
+made it.
+
+A new draft is diffed against the published version it was copied from, so the
+first keystroke doesn't show up as every field being added. That comes from the
+log, or from Sanity's history if the log has no copy yet. Published documents keep
+a full snapshot of every version, and drafts keep one when they're deleted, so
+deleted content can be recovered from the tool.
+
+### What "can't be edited" means
+
+- **Sanity users, administrators included, can't touch it.** It isn't in Sanity.
+- **People with Cloudflare access can delete rows, but not quietly.** Dropping
+  the triggers and editing a row breaks every hash after it. Rewriting the whole
+  chain to cover that up changes the checkpoint hashes that were already posted
+  to Discord. The verify script catches both.
+- Keep Cloudflare account access to one or two people who aren't also content
+  admins. Keep the Discord channel's history; Discord's audit log records
+  deleted messages.
+- Sanity doesn't report **who** changed a member's role, only that it changed.
+  The log records the before and after.
+
+### Setup
+
+Production is already set up. These are the steps to recreate it.
+
+1. **D1 database.** Create it, paste the printed `database_id` into the
+   top-level `d1_databases` in `wrangler.jsonc`, and create the table:
+
+   ```bash
+   npx wrangler d1 create tidewater-dsa-change-log --location enam
+   npx wrangler d1 migrations apply CHANGE_LOG_DB --remote
+   ```
+
+2. **Sanity token.** In `sanity.io/manage` → API → Tokens, add a token with the
+   **Viewer** role. It looks up names, reads revisions and history, and lists
+   members.
+3. **Discord.** In a private channel, go to Edit Channel → Integrations →
+   Webhooks and copy the URL.
+4. **Secrets.** Set these on the production Worker (Settings → Variables and
+   Secrets). They're runtime secrets, not build variables:
+   - `CHANGE_LOG_WEBHOOK_SECRET`: generate with `openssl rand -hex 32`
+   - `CHANGE_LOG_SANITY_TOKEN`: the token from step 2
+   - `CHANGE_LOG_DISCORD_WEBHOOK_URL`: the URL from step 3
+5. **Webhook.** In `sanity.io/manage` → API → Webhooks → Create, set:
+   - URL: `https://tidewaterdsa.org/api/change-log/ingest`
+   - Dataset: `production`
+   - Trigger on: create, update and delete
+   - Filter: `_type != "sanity.previewUrlSecret"`. Presentation-tool secrets;
+     the endpoint ignores them anyway, so this only saves deliveries.
+   - Drafts and Versions: both **enabled**
+   - HTTP method: `POST`
+   - API version: `v2025-02-19` or later
+   - Secret: the `CHANGE_LOG_WEBHOOK_SECRET` value
+
+   Use this projection:
+
+   ```groq
+   {
+     "operation": delta::operation(),
+     "actor": identity(),
+     "before": before(),
+     "after": after()
+   }
+   ```
+
+   With drafts enabled this fires on nearly every keystroke. That's the point,
+   and it's why it's a separate webhook from `/api/revalidate`, which has to
+   ignore drafts.
+
+6. **Everyone signs in again once.** The Studio uses `loginMethod: "token"` so
+   the tool can send the editor's own token, which the Worker checks against
+   Sanity before returning anything.
+
+The first hourly run records the current state of every existing document as
+the starting point, at most 50 documents per run, and posts the first
+checkpoint. After that a checkpoint is posted the day after anything is logged,
+or once a week when nothing is, so a quiet channel still shows the check runs.
+
+### Checking the log
+
+```bash
+npm run change-log:verify --workspace=website -- \
+  --expect <checkpoint hash from Discord> --expect <another one>
+```
+
+Add `--local` for the local database. It recomputes every hash
+with Node's own crypto and fails if an entry was changed or removed, or if a
+posted checkpoint is no longer in the chain. Each checkpoint re-checks only the
+entries since the previous one.
+
+### Locally
+
+```bash
+npx wrangler d1 migrations apply CHANGE_LOG_DB --local
+npm run build
+npx wrangler dev --test-scheduled --var CHANGE_LOG_WEBHOOK_SECRET:dev
+curl "http://localhost:8787/__scheduled?cron=7+*+*+*+*"   # run the hourly check
+```
+
+Sanity can't deliver webhooks to localhost, so Studio edits only reach the local
+log through `npm run change-log:listen`. Run it next to the dev server. It
+follows the dataset's real-time listener and forwards each change to the ingest
+route, signed like the webhook. It needs `CHANGE_LOG_WEBHOOK_SECRET` (any value)
+in `.env`, which the dev server reads too. Add `CHANGE_LOG_SANITY_TOKEN` to show
+names instead of user IDs.
+
+`astro dev` serves the API routes against the same local database but can't run
+the cron. The local table is append-only too: to start over, delete
+`.wrangler/state/v3/d1` and re-apply the migration.
+
+### Limits
+
+- **No staging log.** The free plan allows 2 webhooks, and `cache-purge` and
+  `change-log` use both. Without a webhook, staging could only record edits an
+  hour late as missed changes, and `sanity:refresh-staging` would flood it. So
+  staging has no `CHANGE_LOG_DB` and no cron. Wrangler warns about the missing
+  binding when deploying staging; that's expected.
+- **Workers free plan CPU.** The free plan allows 10 ms of CPU per invocation.
+  A very busy day could push the checkpoint's re-hash past that. If checkpoints
+  start failing, Workers Paid lifts the limit.
+
 ## Deployment
 
 The app deploys to Cloudflare Workers via the `@astrojs/cloudflare` adapter. Two
@@ -674,6 +830,9 @@ variables](#build-time-vs-runtime-variables)).
 - `MAPBOX_GEOCODER_TOKEN`
 - `SANITY_REVALIDATE_SECRET`, `CF_ZONE_ID`, `CF_PURGE_TOKEN` — production only,
   see [Cache purging on publish](#cache-purging-on-publish)
+- `CHANGE_LOG_WEBHOOK_SECRET`, `CHANGE_LOG_SANITY_TOKEN`,
+  `CHANGE_LOG_DISCORD_WEBHOOK_URL` — production only, see
+  [Change log](#change-log)
 
 `ENVIRONMENT` and `PUBLIC_SANITY_VISUAL_EDITING_ENABLED` live in
 `wrangler.jsonc` rather than the dashboard. **Don't add plain-text runtime
@@ -760,6 +919,8 @@ dashboard:
 
 - `CACHE` — KV namespace backing geocoding and calendar caches. Production and
   staging point at different namespaces.
+- `CHANGE_LOG_DB` — D1 database holding the Studio change log. Production
+  only; staging has none. See [Change log](#change-log).
 - `ASSETS` — the static asset service. Required: the adapter calls
   `env.ASSETS.fetch()` for unmatched routes, and without it every 404 is a 500.
 

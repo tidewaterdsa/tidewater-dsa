@@ -12,7 +12,8 @@ const { PUBLIC_SANITY_PROJECT_ID, PUBLIC_SANITY_DATASET } = loadEnv(
 )
 
 export default defineConfig({
-  adapter: cloudflare(),
+  // Custom entrypoint only to add the change log's cron handler.
+  adapter: cloudflare({ workerEntryPoint: { path: "src/worker.ts" } }),
   output: "server",
   security: {
     // Astro rejects cross-origin POSTs by default, which blocks the Sanity

@@ -12,6 +12,8 @@
     "format": "prettier --write \"**/*.{ts,tsx,astro}\"",
     "typecheck": "astro check",
     "typegen": "node scripts/generate-routes.mjs && sanity schema extract --path ./sanity/schema.json && sanity typegen generate",
+    "change-log:listen": "node scripts/change-log-listen.mjs",
+    "change-log:verify": "node scripts/verify-change-log.mjs",
     "sanity:refresh-staging": "sanity dataset export production /tmp/tdsa-staging-snapshot.tar.gz && sanity dataset import /tmp/tdsa-staging-snapshot.tar.gz staging --replace && rm -f /tmp/tdsa-staging-snapshot.tar.gz"
   },
   "dependencies": {
@@ -22,6 +24,7 @@
     "@sanity/client": "^7.20.0",
     "@sanity/image-url": "^2.1.1",
     "@sanity/vision": "^5.19.0",
+    "@sanity/webhook": "^4.0.4",
     "@tidewater-dsa/ui": "*",
     "@types/react": "^19.2.14",
     "@types/react-dom": "^19.2.3",
