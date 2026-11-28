@@ -33,7 +33,21 @@ export default defineConfig({
         : {},
     },
     optimizeDeps: {
+      // The dep scanner can't see through the sanity:studio virtual module, so
+      // Studio deps get discovered on first /admin load. The re-bundle renames
+      // chunks mid-load and the browser 404s on the old ones.
+      // Entries resolve like imports from index.html, so a local ./sanity/<name>
+      // file shadows the "sanity/<name>" package entry. Don't name one after an entry.
       include: [
+        "sanity",
+        "sanity/structure",
+        "sanity/presentation",
+        "sanity/router",
+        "@sanity/vision",
+        "@sanity/ui",
+        "@sanity/icons",
+        "rxjs",
+        "sonner",
         "react/compiler-runtime",
         "lodash/isObject.js",
         "lodash/groupBy.js",

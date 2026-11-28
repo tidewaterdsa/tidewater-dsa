@@ -7,7 +7,7 @@ import { schemaTypes } from "./sanity/schemas"
 import { DSA_RED } from "./sanity/theme"
 import { StudioLayout } from "./sanity/components/StudioLayout"
 import { StudioFormInput } from "./sanity/components/publish-reminder/StudioFormInput"
-import { structure, SINGLETON_TYPES } from "./sanity/structure"
+import { structure, SINGLETON_TYPES } from "./sanity/content-structure"
 import { customizeEventsStructure } from "./sanity/tools/customize-events/structure"
 import { changeLogTool } from "./sanity/tools/change-log"
 import {
