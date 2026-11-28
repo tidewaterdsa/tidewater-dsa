@@ -24,6 +24,8 @@ export interface SerializedEvent {
   endISO: string
   isAllDay: boolean
   googleUrl: string
+  /** Root id of the recurring series this date belongs to, null for one-off events. */
+  seriesId: string | null
   featured: boolean
   eventType: EventTypeTag | null
   attendance: AttendanceType | null

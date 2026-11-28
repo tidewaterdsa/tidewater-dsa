@@ -390,6 +390,7 @@ export type Event = {
   _updatedAt: string
   _rev: string
   googleEventId?: string
+  scope?: "series"
   titleHint?: string
   featured?: boolean
   eventType?: string
@@ -1006,10 +1007,11 @@ export type EVENT_TYPES_QUERY_RESULT = Array<{
 
 // Source: sanity/queries/events.ts
 // Variable: EVENT_CUSTOMIZATIONS_QUERY
-// Query: *[_type == "event" && defined(googleEventId)]{    _id,    googleEventId,    featured,    eventType,    attendance,    topics,    workingGroup,    rsvpLink,    summary  }
+// Query: *[_type == "event" && defined(googleEventId)]{    _id,    googleEventId,    scope,    featured,    eventType,    attendance,    topics,    workingGroup,    rsvpLink,    summary  }
 export type EVENT_CUSTOMIZATIONS_QUERY_RESULT = Array<{
   _id: string
   googleEventId: string
+  scope: "series" | null
   featured: boolean | null
   eventType: string | null
   attendance: "hybrid" | "in_person" | "virtual" | null
@@ -1415,7 +1417,7 @@ declare module "@sanity/client" {
     '{\n  "page": *[_type == "aboutPage" && _id == "aboutPage"][0] {\n    _id,\n    title,\n    eyebrow,\n    headline,\n    intro,\n    body,\n    valuesEyebrow,\n    valuesHeadline,\n    values[] {\n      headline,\n      description\n    },\n    showSignup\n  },\n}': ABOUT_PAGE_QUERY_RESULT
     '*[_type == "chapterPrioritiesPage" && _id == "chapterPrioritiesPage"][0] {\n  _id,\n  title,\n  eyebrow,\n  headline,\n  intro,\n  priorities[] {\n    _key,\n    category,\n    headline,\n    description,\n    image,\n    ctaText,\n    ctaLink\n  }\n}': CHAPTER_PRIORITIES_PAGE_QUERY_RESULT
     '\n  *[_type == "eventTypes" && _id == "eventTypes"][0].types[]{\n    label,\n    "value": value.current,\n    color,\n    description\n  }\n': EVENT_TYPES_QUERY_RESULT
-    '\n  *[_type == "event" && defined(googleEventId)]{\n    _id,\n    googleEventId,\n    featured,\n    eventType,\n    attendance,\n    topics,\n    workingGroup,\n    rsvpLink,\n    summary\n  }\n': EVENT_CUSTOMIZATIONS_QUERY_RESULT
+    '\n  *[_type == "event" && defined(googleEventId)]{\n    _id,\n    googleEventId,\n    scope,\n    featured,\n    eventType,\n    attendance,\n    topics,\n    workingGroup,\n    rsvpLink,\n    summary\n  }\n': EVENT_CUSTOMIZATIONS_QUERY_RESULT
     '{\n  "page": *[_type == "eventsPage" && _id == "eventsPage"][0] {\n    _id,\n    title,\n    eyebrow,\n    headline,\n    intro,\n    noFeaturedEventsMessage,\n    showSignup\n  },\n}': EVENTS_PAGE_QUERY_RESULT
     '{\n  "page": *[_type == "getInvolvedPage" && _id == "getInvolvedPage"][0] {\n    _id,\n    title,\n    eyebrow,\n    headline,\n    intro,\n    waysEyebrow,\n    waysHeadline,\n    ways[] {\n      headline,\n      description,\n      ctaText,\n      ctaLink\n    },\n    showSignup\n  },\n}': GET_INVOLVED_PAGE_QUERY_RESULT
     '\n  *[_type == "homePage" && _id == "homePage"][0] {\n    heroHeadline,\n    heroSubheadline,\n    heroImage,\n    heroCtaText,\n    heroCtaLink,\n    heroCta2Text,\n    heroCta2Link,\n    heroCtaPosition,\n    contentEyebrow,\n    contentHeadline,\n    body,\n    bodyImage,\n    eventsEyebrow,\n    eventsHeadline,\n    eventsImage,\n    noEventsHeadline,\n    noEventsBody,\n    noRsvpMessage,\n  }\n': HOME_PAGE_QUERY_RESULT

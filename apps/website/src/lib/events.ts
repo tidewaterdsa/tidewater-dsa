@@ -1,6 +1,7 @@
 /**
  * Unified events fetcher: pulls from Google Calendar (source of truth for event data)
  * and Sanity (source of truth for editorial metadata), then joins them on Google event ID.
+ * A recurring date also picks up its series' customization for any field it leaves blank.
  *
  * Events without a Sanity customization still render on the calendar;
  * they just use Google Calendar data and get no special styling or featured status.
@@ -14,7 +15,6 @@ import { sanityClient } from "sanity:client"
 import { EVENT_CUSTOMIZATIONS_QUERY } from "@/sanity/queries"
 import type { EVENT_CUSTOMIZATIONS_QUERY_RESULT } from "@/sanity/types"
 import type {
-  AttendanceType,
   EventCustomization,
   GetEventsOptions,
   GoogleCalendarEvent,
@@ -22,6 +22,7 @@ import type {
 } from "@/types"
 import { findActionNetworkUrl } from "./action-network"
 import { htmlToPlainText, normalizeEventLocation } from "./event-content"
+import { rootSeriesId } from "./event-series"
 import { fetchGoogleCalendarEvents } from "./google-calendar"
 import { getMockEvents } from "./mocks/events"
 
@@ -81,19 +82,34 @@ export const getEvents = async (
     ),
   ])
 
-  const customizationById = new Map<string, EventCustomization>()
+  const byEventId = new Map<string, EventCustomization>()
+  const bySeriesId = new Map<string, EventCustomization>()
   for (const c of customizations ?? []) {
-    if (c.googleEventId) customizationById.set(c.googleEventId, c)
+    if (!c.googleEventId) continue
+    const index = c.scope === "series" ? bySeriesId : byEventId
+    index.set(c.googleEventId, c)
   }
 
   return googleEvents
-    .map((g) => merge(g, customizationById.get(g.id)))
+    .map((g) => {
+      const seriesId = g.recurringEventId
+        ? rootSeriesId(g.recurringEventId)
+        : null
+      return merge(
+        g,
+        seriesId,
+        byEventId.get(g.id),
+        seriesId ? bySeriesId.get(seriesId) : undefined
+      )
+    })
     .sort((a, b) => a.startISO.localeCompare(b.startISO))
 }
 
 const merge = (
   g: GoogleCalendarEvent,
-  customization: EventCustomization | undefined
+  seriesId: string | null,
+  own: EventCustomization | undefined,
+  series: EventCustomization | undefined
 ): SerializedEvent => {
   const isAllDay = Boolean(g.start.date && !g.start.dateTime)
   const startISO = (g.start.dateTime ?? g.start.date) as string
@@ -112,7 +128,9 @@ const merge = (
     description,
     g.location
   )
-  const rsvpLink = customization?.rsvpLink ?? extractedActionNetworkUrl ?? null
+  const rsvpLink =
+    own?.rsvpLink ?? series?.rsvpLink ?? extractedActionNetworkUrl ?? null
+  const ownTopics = own?.topics ?? []
 
   return {
     id: g.id,
@@ -123,13 +141,14 @@ const merge = (
     endISO,
     isAllDay,
     googleUrl: g.htmlLink,
-    featured: customization?.featured ?? false,
-    eventType: customization?.eventType ?? null,
-    attendance:
-      (customization?.attendance as AttendanceType | undefined) ?? null,
-    topics: customization?.topics ?? [],
-    workingGroup: customization?.workingGroup ?? null,
+    seriesId,
+    // A date's own setting wins; `featured: false` there skips one date of a featured series.
+    featured: own?.featured ?? series?.featured ?? false,
+    eventType: own?.eventType ?? series?.eventType ?? null,
+    attendance: own?.attendance ?? series?.attendance ?? null,
+    topics: ownTopics.length > 0 ? ownTopics : (series?.topics ?? []),
+    workingGroup: own?.workingGroup ?? series?.workingGroup ?? null,
     rsvpLink,
-    summary: customization?.summary ?? null,
+    summary: own?.summary ?? series?.summary ?? null,
   }
 }

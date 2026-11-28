@@ -1,16 +1,7 @@
 import { Box, Button, Flex, Stack, TextInput } from "@sanity/ui"
 import { CloseIcon, SearchIcon } from "@sanity/icons"
 import { FilterDropdown } from "./FilterDropdown"
-import type { StatusFilter, TimeFilter } from "./types"
-
-interface FacetCounts {
-  /** Total events across all status/time buckets (unfiltered). */
-  total: number
-  /** Events matching the current time+search filter, split by status. */
-  byStatus: Record<StatusFilter, number>
-  /** Events matching the current status+search filter, split by time. */
-  byTime: Record<TimeFilter, number>
-}
+import type { FacetCounts, StatusFilter, TimeFilter } from "./types"
 
 interface ToolbarProps {
   search: string

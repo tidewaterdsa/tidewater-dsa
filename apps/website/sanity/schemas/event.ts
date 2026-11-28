@@ -21,8 +21,19 @@ export const eventType = defineType({
       title: "Google Calendar Event ID",
       type: "string",
       description:
-        "Links this customization to a specific Google Calendar event. Auto-filled when customizations are created from the Customize Events tool. You shouldn't need to set this by hand.",
+        "Links this customization to a Google Calendar event, or to a whole recurring series. Auto-filled when customizations are created from the Customize Events tool. You shouldn't need to set this by hand.",
       validation: (Rule) => Rule.required(),
+    }),
+    defineField({
+      name: "scope",
+      title: "Applies to",
+      type: "string",
+      options: {
+        list: [{ title: "Every date in the series", value: "series" }],
+      },
+      // Set by the Customize Events tool; EventFormHeader explains it instead.
+      hidden: true,
+      readOnly: true,
     }),
     defineField({
       name: "titleHint",
@@ -36,8 +47,7 @@ export const eventType = defineType({
       title: "Feature on the events page",
       type: "boolean",
       description:
-        "When on, this event appears in the 'Featured Events' section at the top of the calendar page.",
-      initialValue: false,
+        "When on, this event appears in the 'Featured Events' section at the top of the calendar page. A featured series gets one card per month, for its next date.",
     }),
     defineField({
       name: "eventType",
@@ -104,11 +114,12 @@ export const eventType = defineType({
       title: "titleHint",
       subtitle: "googleEventId",
       featured: "featured",
+      scope: "scope",
     },
-    prepare({ title, subtitle, featured }) {
+    prepare({ title, subtitle, featured, scope }) {
       return {
         title: title ?? "Untitled customization",
-        subtitle: `${featured ? "★ " : ""}${subtitle ?? "no google calendar id"}`,
+        subtitle: `${featured ? "★ " : ""}${scope === "series" ? "Every date · " : ""}${subtitle ?? "no google calendar id"}`,
       }
     },
   },

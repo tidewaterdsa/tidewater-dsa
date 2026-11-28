@@ -114,10 +114,16 @@ export default defineConfig({
         parameters: [
           { name: "googleEventId", type: "string" },
           { name: "titleHint", type: "string" },
+          { name: "scope", type: "string" },
         ],
-        value: (params: { googleEventId: string; titleHint?: string }) => ({
+        value: (params: {
+          googleEventId: string
+          titleHint?: string
+          scope?: "series"
+        }) => ({
           googleEventId: params.googleEventId,
           titleHint: params.titleHint,
+          scope: params.scope,
         }),
       },
     ],

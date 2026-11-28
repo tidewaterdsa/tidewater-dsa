@@ -1,6 +1,7 @@
 import type { APIRoute } from "astro"
 import { addMonths, endOfMonth, startOfMonth, subMonths } from "date-fns"
 import { normalizeEventLocation } from "@/lib/event-content"
+import { rootSeriesId } from "@/lib/event-series"
 import { fetchGoogleCalendarEvents } from "@/lib/google-calendar"
 import { getMockEvents } from "@/lib/mocks/events"
 
@@ -27,6 +28,7 @@ const mocksResponse = (timeMin: Date, timeMax: Date): Response => {
     endISO: e.endISO,
     isAllDay: e.isAllDay,
     htmlLink: e.googleUrl,
+    seriesId: e.seriesId,
   }))
 
   return new Response(JSON.stringify({ events: trimmed }), {
@@ -89,6 +91,7 @@ export const GET: APIRoute = async ({ url, locals }) => {
       endISO: e.end.dateTime ?? e.end.date ?? null,
       isAllDay: Boolean(e.start.date && !e.start.dateTime),
       htmlLink: e.htmlLink,
+      seriesId: e.recurringEventId ? rootSeriesId(e.recurringEventId) : null,
     }))
 
     return new Response(JSON.stringify({ events: trimmed }), {

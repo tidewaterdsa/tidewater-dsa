@@ -1,6 +1,7 @@
 import { Box, Button, Card, Flex, Stack, Text } from "@sanity/ui"
 import { EditIcon, LaunchIcon, StarIcon } from "@sanity/icons"
-import type { EventWithCustomization, GoogleCalendarEventRow } from "./types"
+import { CustomizationBadges } from "./CustomizationBadges"
+import type { EventItem, GoogleCalendarEventRow, Taxonomies } from "./types"
 import { DSA_RED } from "../../theme"
 import { formatEventMeta } from "@/lib/format"
 
@@ -17,50 +18,49 @@ const formatMetaLine = (event: GoogleCalendarEventRow): string => {
 }
 
 interface EventRowProps {
-  event: EventWithCustomization
-  featuring: boolean
+  item: EventItem
+  taxonomies: Taxonomies
+  pending: boolean
   onOpen: () => void
   onToggleFeatured: () => void
 }
 
 export const EventRow = ({
-  event,
-  featuring,
+  item,
+  taxonomies,
+  pending,
   onOpen,
   onToggleFeatured,
 }: EventRowProps) => {
-  const customized = event.isCustomized
-  const featured = event.customization?.featured
-  const eventType = event.customization?.eventType
+  const { occurrence: event } = item
+  const { featured, isCustomized } = event
 
   return (
     <Card
       padding={0}
       radius={2}
       border
-      tone={customized ? "default" : "transparent"}
+      tone={isCustomized ? "default" : "transparent"}
       style={{
-        borderLeft: customized
+        borderLeft: isCustomized
           ? `3px solid ${DSA_RED}`
           : "3px solid rgba(0, 0, 0, 0.08)",
       }}
     >
       <Box padding={4}>
         <Flex align="center" justify="space-between" gap={3} wrap="wrap">
-          <Stack space={2} flex={1} style={{ minWidth: 0 }}>
-            <Flex align="center" gap={2} wrap="wrap">
-              <Text size={2} weight="medium">
-                {event.title}
-              </Text>
-              {eventType && (
-                <Card padding={1} radius={2} tone="primary">
-                  <Text size={0}>{eventType}</Text>
-                </Card>
-              )}
-            </Flex>
+          {/* The basis makes the buttons wrap under, not squeeze, in the narrow pane. */}
+          <Stack space={3} style={{ flex: "1 1 260px", minWidth: 0 }}>
+            <Text size={2} weight="medium">
+              {event.title}
+            </Text>
             <Text size={1} muted>
               {formatMetaLine(event)}
             </Text>
+            <CustomizationBadges
+              customization={event.customization}
+              taxonomies={taxonomies}
+            />
           </Stack>
 
           <Flex gap={2} align="center" style={{ flexShrink: 0 }}>
@@ -75,20 +75,21 @@ export const EventRow = ({
                   : "Show in Featured Events"
               }
               onClick={onToggleFeatured}
-              disabled={featuring}
+              disabled={pending}
             />
             {event.htmlLink && (
               <Button
                 icon={LaunchIcon}
                 mode="ghost"
                 title="Open in Google Calendar"
+                aria-label="Open in Google Calendar"
                 // Sanity UI's Button has no `as` prop, so this can't be an anchor.
                 onClick={() =>
                   window.open(event.htmlLink, "_blank", "noopener,noreferrer")
                 }
               />
             )}
-            {customized ? (
+            {isCustomized ? (
               <Button
                 icon={EditIcon}
                 mode="ghost"
