@@ -46,20 +46,39 @@ export const occursOnDay = (event: ParsedEvent, day: Date): boolean => {
 export const isPast = (event: ParsedEvent, now: Date): boolean =>
   event.end < now
 
-/** Filter: featured events that intersect the visible month. */
+/**
+ * Featured events that intersect the visible month. A featured series shows once:
+ * its first date that hasn't ended, else its last date in the month.
+ * Expects events sorted by start, as getEvents returns them.
+ */
 export const featuredForMonth = (
   events: SerializedEvent[],
-  viewMonth: Date
+  viewMonth: Date,
+  now: Date
 ): SerializedEvent[] => {
   const monthStart = startOfMonth(viewMonth)
   const monthEnd = endOfMonth(viewMonth)
-  return events.filter((e) => {
+
+  const inMonth = events.filter((e) => {
     if (!e.featured) return false
     const start = toZonedTime(parseISO(e.startISO), REGION_TIMEZONE)
     const end = toZonedTime(parseISO(e.endISO), REGION_TIMEZONE)
 
     return start <= monthEnd && end >= monthStart
   })
+
+  const pickedForSeries = new Map<string, SerializedEvent>()
+  for (const e of inMonth) {
+    if (!e.seriesId) continue
+    const picked = pickedForSeries.get(e.seriesId)
+    const pickedHasEnded =
+      picked && toZonedTime(parseISO(picked.endISO), REGION_TIMEZONE) < now
+    if (!picked || pickedHasEnded) pickedForSeries.set(e.seriesId, e)
+  }
+
+  return inMonth.filter(
+    (e) => !e.seriesId || pickedForSeries.get(e.seriesId) === e
+  )
 }
 
 export { isSameDay }

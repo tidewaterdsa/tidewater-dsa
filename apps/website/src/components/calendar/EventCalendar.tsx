@@ -99,8 +99,8 @@ export const EventCalendar = ({
 
   // Featured events intersect the visible month. Not filtered by user filters.
   const featured = useMemo(
-    () => featuredForMonth(events, viewMonth),
-    [events, viewMonth]
+    () => featuredForMonth(events, viewMonth, now),
+    [events, viewMonth, now]
   )
 
   const goPrev = useCallback(() => {
