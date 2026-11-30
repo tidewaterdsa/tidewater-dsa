@@ -71,6 +71,7 @@ const SnapshotDialog = ({ entryId, onClose }: SnapshotDialogProps) => {
             <ChangeList
               changes={diffDocuments(entry.snapshot, null)}
               documentType={entry.documentType}
+              documentId={entry.baseId}
             />
             <Flex>
               <Button

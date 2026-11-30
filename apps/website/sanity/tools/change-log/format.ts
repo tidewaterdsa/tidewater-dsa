@@ -2,9 +2,7 @@ import type { Schema } from "sanity"
 import { REGION_TIMEZONE } from "@/lib/region"
 import type { JsonObject, JsonValue } from "@/lib/change-log/types"
 
-const MAX_JSON_CHARS = 300
-
-const KEY_SEGMENT = /\[_key=="[^"]*"\]/g
+const MAX_VALUE_CHARS = 300
 
 const DATE_TIME = new Intl.DateTimeFormat("en-US", {
   timeZone: REGION_TIMEZONE,
@@ -22,11 +20,17 @@ const TIME = new Intl.DateTimeFormat("en-US", {
   minute: "2-digit",
 })
 
+/** Title of a referenced document, by its id. */
+type RefTitle = (id: string) => string
+
 const isObject = (value: JsonValue | undefined): value is JsonObject =>
   typeof value === "object" && value !== null && !Array.isArray(value)
 
 const humanize = (name: string): string =>
   name.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/^./, (c) => c.toUpperCase())
+
+const truncate = (text: string): string =>
+  text.length > MAX_VALUE_CHARS ? `${text.slice(0, MAX_VALUE_CHARS)}…` : text
 
 const blockText = (block: JsonObject): string | null => {
   if (block._type !== "block" || !Array.isArray(block.children)) return null
@@ -37,8 +41,32 @@ const blockText = (block: JsonObject): string | null => {
     .join("")
 }
 
+// Asset ids carry the details: image-<hash>-1200x800-jpg, file-<hash>-pdf.
+const assetLabel = (ref: string): string => {
+  const [kind, , ...rest] = ref.split("-")
+  const ext = rest.pop()?.toUpperCase()
+  if (kind === "image") {
+    const size = rest[0]?.replace("x", "×")
+    return `Image (${[size, ext].filter(Boolean).join(" ")})`
+  }
+  return ext ? `File (${ext})` : "File"
+}
+
+const isBlankValue = (value: JsonValue | undefined): boolean => {
+  if (value === undefined || value === null || value === "") return true
+  if (Array.isArray(value)) return value.length === 0
+  if (!isObject(value)) return false
+  if (typeof value._ref === "string") return false
+  return Object.entries(value).every(
+    ([key, v]) => key.startsWith("_") || isBlankValue(v)
+  )
+}
+
 /** Readable text for a stored value. Rich text shows as its plain text. */
-const formatValue = (value: JsonValue | undefined): string => {
+const formatValue = (
+  value: JsonValue | undefined,
+  refTitle?: RefTitle
+): string => {
   if (value === undefined) return "—"
   if (value === null) return "(empty)"
   if (typeof value === "string") return value || "(empty)"
@@ -47,10 +75,15 @@ const formatValue = (value: JsonValue | undefined): string => {
 
   if (Array.isArray(value)) {
     if (value.length === 0) return "(none)"
-    if (value.every((item) => typeof item === "string")) return value.join(", ")
 
     const texts = value.map((item) => (isObject(item) ? blockText(item) : null))
     if (texts.every((text) => text !== null)) return texts.join("\n\n")
+
+    // Plain values and references read fine as a list; whole items don't.
+    if (value.every((item) => !isObject(item) || typeof item._ref === "string"))
+      return truncate(
+        value.map((item) => formatValue(item, refTitle)).join(", ")
+      )
 
     return `${value.length} items`
   }
@@ -61,34 +94,15 @@ const formatValue = (value: JsonValue | undefined): string => {
   if (isObject(value.slug) && typeof value.slug.current === "string")
     return value.slug.current
   if (typeof value.current === "string") return value.current
-  if (typeof value._ref === "string") return `Reference to ${value._ref}`
-  if (isObject(value.asset) && typeof value.asset._ref === "string") {
-    return `${value._type === "image" ? "Image" : "File"} ${value.asset._ref}`
-  }
+  if (isObject(value.asset) && typeof value.asset._ref === "string")
+    return assetLabel(value.asset._ref)
+  if (typeof value._ref === "string")
+    return refTitle ? refTitle(value._ref) : `Reference to ${value._ref}`
 
-  const json = JSON.stringify(value)
-  return json.length > MAX_JSON_CHARS
-    ? `${json.slice(0, MAX_JSON_CHARS)}…`
-    : json
-}
-
-/** `body[_key=="a"].children[_key=="b"].text` → "Body", "children › text". */
-const formatPath = (
-  schema: Schema,
-  documentType: string | null,
-  path: string
-): { field: string; rest: string | null } => {
-  const segments = path.replace(KEY_SEGMENT, "").split(".").filter(Boolean)
-  const [name = path, ...rest] = segments
-
-  const type = documentType ? schema.get(documentType) : undefined
-  const fields = type && "fields" in type ? type.fields : []
-  const match = fields.find((field) => field.name === name)
-
-  return {
-    field: match?.type.title ?? humanize(name),
-    rest: rest.length > 0 ? rest.join(" › ") : null,
-  }
+  const parts = Object.entries(value)
+    .filter(([key, v]) => !key.startsWith("_") && !isBlankValue(v))
+    .map(([key, v]) => `${humanize(key)}: ${formatValue(v, refTitle)}`)
+  return parts.length > 0 ? truncate(parts.join(", ")) : "(empty)"
 }
 
 const formatDateTime = (iso: string): string => DATE_TIME.format(new Date(iso))
@@ -110,9 +124,13 @@ const documentTypeTitle = (
 }
 
 export {
+  blockText,
   documentTypeTitle,
   formatDateTime,
-  formatPath,
   formatRange,
   formatValue,
+  humanize,
+  isBlankValue,
+  isObject,
+  type RefTitle,
 }

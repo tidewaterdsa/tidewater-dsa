@@ -137,6 +137,7 @@ const Details = ({ activity }: { activity: Activity }): ReactNode => {
           <ChangeList
             changes={activity.changes}
             documentType={activity.documentType}
+            documentId={activity.baseId}
           />
         </Stack>
       )
@@ -159,6 +160,7 @@ const Details = ({ activity }: { activity: Activity }): ReactNode => {
         <ChangeList
           changes={activity.changes}
           documentType={activity.documentType}
+          documentId={activity.baseId}
         />
       ) : (
         <Text size={1} muted>
