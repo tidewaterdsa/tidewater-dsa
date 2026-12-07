@@ -767,14 +767,19 @@ Workers are connected to this repo through Cloudflare Workers Builds:
 Both Workers build from **this app's directory**, not the repo root, so wrangler
 discovers `./wrangler.jsonc` on its own and no `--config` flag is needed:
 
-|                | `tidewater-dsa`       | `tidewater-dsa-staging`             |
-| -------------- | --------------------- | ----------------------------------- |
-| Root directory | `apps/website`        | `apps/website`                      |
-| Build command  | `npm run build`       | `npm run build`                     |
-| Deploy command | `npx wrangler deploy` | `npx wrangler deploy --env staging` |
+|                   | `tidewater-dsa`       | `tidewater-dsa-staging`             |
+| ----------------- | --------------------- | ----------------------------------- |
+| Root directory    | `apps/website`        | `apps/website`                      |
+| Build command     | `npm run build`       | `npm run build`                     |
+| Deploy command    | `npx wrangler deploy` | `npx wrangler deploy --env staging` |
+| Build watch paths | see below             | see below                           |
 
 The two differ by exactly one flag. Anything else that drifts apart between them
 is a bug.
+
+**Build watch paths** (Settings → Build) keep a push that only touches another
+app, like `apps/events-bot`, from rebuilding the site. Include `apps/website/*`,
+`packages/*`, `package.json` and `package-lock.json`; exclude nothing.
 
 Dependencies are installed by Cloudflare before the build command runs, from the
 repo root, because that is where `package-lock.json` lives — which is what lets
