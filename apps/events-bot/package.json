@@ -1,0 +1,32 @@
+{
+  "name": "events-bot",
+  "version": "0.0.1",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "start": "wrangler dev --test-scheduled --env staging",
+    "lint": "eslint",
+    "format": "prettier --write \"**/*.ts\"",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "db:migrate:local": "wrangler d1 migrations apply EVENTS_DB --local --env staging"
+  },
+  "dependencies": {
+    "date-fns-tz": "^3.2.0",
+    "discord-api-types": "^0.38.62"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20260409.1",
+    "@eslint/js": "^9.39.2",
+    "@types/node": "^25.1.0",
+    "eslint": "^9.39.2",
+    "globals": "^17.2.0",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.54.0",
+    "vitest": "^5.1.2",
+    "wrangler": "^4.59.2"
+  },
+  "engines": {
+    "node": ">=22.14.0"
+  }
+}

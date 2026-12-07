@@ -1,0 +1,143 @@
+# Events bot
+
+Posts Tidewater DSA's Action Network events to the chapter Discord and keeps them in step. Runs on Cloudflare Workers on an hourly schedule, with no server and no always-on connection to Discord.
+
+## Tech stack
+
+- **[Cloudflare Workers](https://workers.cloudflare.com)** — hosting, with an hourly Cron Trigger
+- **[Cloudflare D1](https://developers.cloudflare.com/d1/)** — remembers which Discord event and post belong to which Action Network event
+- **[Action Network API](https://actionnetwork.org/docs/v2/events)** — source of truth for events
+- **[Discord REST API](https://discord.com/developers/docs/reference)** — scheduled events and announcements
+- **[discord-api-types](https://discord-api-types.dev)** — Discord payload types
+- **[Vitest](https://vitest.dev)** — tests
+
+## Structure
+
+```
+apps/events-bot/
+├── migrations/            # D1 schema
+├── src/
+│   ├── lib/               # Sync, Action Network and Discord calls, post templates
+│   ├── types/             # Action Network and Discord shapes, ChapterEvent
+│   ├── env.d.ts           # Bindings, vars and secrets
+│   └── worker.ts          # Worker entrypoint: the hourly cron
+├── test/                  # Vitest, against SQLite and a fake Discord + Action Network
+├── .env.example           # Secrets for local runs
+└── wrangler.jsonc         # Workers config (EVENTS_DB binding, cron, Discord IDs)
+```
+
+## Environmental Setup
+
+Local runs use the `staging` settings in `wrangler.jsonc` and a local D1. Copy `.env.example` to `.env` and fill in the staging bot's token and the Action Network key. Deployed Workers use Cloudflare secrets instead; see [Secrets](#secrets).
+
+## Running the app
+
+From the repo root:
+
+```bash
+npm run db:migrate:local --workspace=events-bot   # first time, and after new migrations
+npm start --workspace=events-bot
+curl "http://localhost:8787/__scheduled?cron=5+*+*+*+*"   # run a sync now
+```
+
+That posts real Action Network events to the staging test server. Root `npm run dev` starts only the website.
+
+```bash
+npm test --workspace=events-bot
+npm run typecheck --workspace=events-bot
+npm run lint --workspace=events-bot
+```
+
+Tests run in Node against SQLite with the real migrations. `fetch` is stubbed with a fake Discord and Action Network, so the real API code runs too.
+
+## How syncing works
+
+Every hour the bot reads the chapter's events from Action Network, starting a week back, and makes Discord match:
+
+- **New event:** creates a Discord event and posts an announcement in the events channel. Announcements wait for 8am–9pm Eastern; the Discord event goes up straight away.
+- **Changed time, title or place:** edits the Discord event and the announcement in place, so people who clicked Interested stay on it.
+- **Cancelled:** deletes the Discord event and marks the announcement cancelled.
+- **Hidden, deleted or not confirmed:** deletes both.
+
+**Action Network is the source of truth.** To take an event down, hide or cancel it there. A Discord event deleted by hand comes back on the next run.
+
+Times in announcements use Discord timestamps, which show in each reader's own time zone.
+
+### Taking over from the old bot
+
+On its first run in a server, the bot takes over existing Discord events that link to the same Action Network page instead of making new ones. It keeps the copy with the most Interested, deletes other copies made by bots, and leaves copies a person made.
+
+### Fingerprints
+
+Each Discord event and announcement stores a hash of what was last sent. Change a template in `src/lib/payloads.ts` and the following runs edit every upcoming post to match.
+
+### Time zones
+
+Action Network sends local time with a `Z` on the end. The bot reads it as New York time (`src/lib/time.ts`).
+
+## Discord setup
+
+Each environment has its own Discord application, owned by a [developer team](https://discord.com/developers/teams) so it doesn't depend on one person's account.
+
+1. Create the team and add at least two TDSA admins.
+2. Under the team, create a production application and a staging application.
+3. For each, copy the **Application ID** and **Public Key** from General Information into `wrangler.jsonc` (top level for production, `env.staging` for staging).
+4. On the **Bot** page, reset and copy the token for [Secrets](#secrets). No privileged gateway intents are needed.
+5. Invite each bot with this URL, replacing `APP_ID`. Staging goes to the test server, production to the chapter server:
+
+   ```
+   https://discord.com/oauth2/authorize?client_id=APP_ID&scope=bot+applications.commands&permissions=17600775998464
+   ```
+
+   That grants View Channels, Send Messages, Embed Links, Create Events and Manage Events. Manage Events lets it take over and clean up the old bot's events.
+
+6. With Developer Mode on (User Settings → Advanced), right-click the server and the events channel to copy their IDs into `DISCORD_GUILD_ID` and `EVENTS_CHANNEL_ID`.
+
+**Leave the production IDs blank until switchover.** With them blank, the production Worker logs "Not configured" each hour and does nothing.
+
+## Deployment
+
+Two Workers, connected to this repo through Cloudflare Workers Builds the same way as the website's:
+
+|                   | `tidewater-dsa-events-bot` | `tidewater-dsa-events-bot-staging`  |
+| ----------------- | -------------------------- | ----------------------------------- |
+| Branch            | `main`                     | `staging`                           |
+| Root directory    | `apps/events-bot`          | `apps/events-bot`                   |
+| Build command     | none                       | none                                |
+| Deploy command    | `npx wrangler deploy`      | `npx wrangler deploy --env staging` |
+| Build watch paths | see below                  | see below                           |
+
+Wrangler bundles the TypeScript itself, so there's no build step. Set **build watch paths** to include `apps/events-bot/*`, `package.json` and `package-lock.json`, so website-only pushes don't redeploy the bot.
+
+The same rules as the website apply: the Worker name in the dashboard must match `name` in `wrangler.jsonc`, and each Worker sets its own production branch under Settings → Build → Branch control.
+
+### D1
+
+| Database                           | ID                                     |
+| ---------------------------------- | -------------------------------------- |
+| `tidewater-dsa-events-bot`         | `0c1d1cec-e4b6-4aa6-8bf6-def67d6c2337` |
+| `tidewater-dsa-events-bot-staging` | `7490839e-3473-4a3d-99f7-c74fbcbc2edf` |
+
+Both exist with the schema applied. When a new file lands in `migrations/`, apply it to each:
+
+```bash
+npx wrangler d1 migrations apply EVENTS_DB --remote
+npx wrangler d1 migrations apply EVENTS_DB --remote --env staging
+```
+
+### Secrets
+
+On each Worker, under Settings → Variables and Secrets, add these as **Secrets**:
+
+- `DISCORD_BOT_TOKEN`: that environment's bot token
+- `ACTION_NETWORK_API_KEY`: the chapter's group key from Action Network → Start Organizing → API & Sync
+
+Action Network has one key per group. **Copy the existing key; don't regenerate it.** Regenerating cuts off every other copy, which at switchover is the point: it locks the old bot out.
+
+Everything else lives in `wrangler.jsonc`. Don't add plain-text variables in the dashboard; `wrangler deploy` overwrites them from the config on every deploy.
+
+### Limits
+
+- **50 outbound requests per run** on the Workers free plan. Sync stops at 45 and the next hourly run carries on, so a big first import can take a few hours to post everything.
+- **Action Network allows 4 calls a second** and returns at most 25 events a page. The bot filters by start date, so the request stays a page or two however much history the chapter has. When there are more pages, they're fetched 300ms apart.
+- **5 Cron Triggers per account** on the free plan. The website uses one and each bot Worker one.

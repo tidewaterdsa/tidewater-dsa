@@ -1,0 +1,66 @@
+{
+  "name": "tidewater-dsa-events-bot",
+  "main": "src/worker.ts",
+  "compatibility_date": "2026-01-01",
+  "routes": [
+    { "pattern": "events-bot.tidewaterdsa.org", "custom_domain": true },
+  ],
+  "workers_dev": false,
+  "observability": {
+    "enabled": true,
+    "logs": {
+      "enabled": true,
+      "head_sampling_rate": 1,
+      "invocation_logs": true,
+    },
+  },
+  // Hourly sync with Action Network. The website's cron runs at :07.
+  "triggers": { "crons": ["5 * * * *"] },
+  // IDs only, not secrets. DISCORD_BOT_TOKEN and ACTION_NETWORK_API_KEY are
+  // Worker secrets; see the README.
+  "vars": {
+    "ENVIRONMENT": "production",
+    "DISCORD_APPLICATION_ID": "",
+    "DISCORD_PUBLIC_KEY": "",
+    "DISCORD_GUILD_ID": "",
+    "EVENTS_CHANNEL_ID": "",
+  },
+  "d1_databases": [
+    {
+      "binding": "EVENTS_DB",
+      "database_name": "tidewater-dsa-events-bot",
+      "database_id": "0c1d1cec-e4b6-4aa6-8bf6-def67d6c2337",
+      "migrations_dir": "migrations",
+    },
+  ],
+  "env": {
+    // Separate Discord app and test server. Reads real Action Network events
+    // but must never send RSVPs to Action Network.
+    "staging": {
+      "name": "tidewater-dsa-events-bot-staging",
+      "routes": [
+        {
+          "pattern": "events-bot-staging.tidewaterdsa.org",
+          "custom_domain": true,
+        },
+      ],
+      "workers_dev": false,
+      "triggers": { "crons": ["5 * * * *"] },
+      "vars": {
+        "ENVIRONMENT": "staging",
+        "DISCORD_APPLICATION_ID": "",
+        "DISCORD_PUBLIC_KEY": "",
+        "DISCORD_GUILD_ID": "",
+        "EVENTS_CHANNEL_ID": "",
+      },
+      "d1_databases": [
+        {
+          "binding": "EVENTS_DB",
+          "database_name": "tidewater-dsa-events-bot-staging",
+          "database_id": "7490839e-3473-4a3d-99f7-c74fbcbc2edf",
+          "migrations_dir": "migrations",
+        },
+      ],
+    },
+  },
+}

@@ -1,0 +1,41 @@
+import { formatInTimeZone, fromZonedTime } from "date-fns-tz"
+
+const TIME_ZONE = "America/New_York"
+const DEFAULT_DURATION_MS = 2 * 60 * 60 * 1000
+// Eastern hours new announcements can post in. Edits and take-downs ignore it.
+const POSTING_HOURS = { from: 8, until: 21 }
+
+/** Action Network sends local wall-clock time with a trailing "Z". */
+const parseActionNetworkTime = (value: string): Date | null => {
+  const date = fromZonedTime(value.replace(/Z$/, ""), TIME_ZONE)
+  return Number.isNaN(date.getTime()) ? null : date
+}
+
+const endOrDefault = (startsAt: Date, endsAt: Date | null): Date =>
+  endsAt ?? new Date(startsAt.getTime() + DEFAULT_DURATION_MS)
+
+/** YYYY-MM-DD in New York. */
+const localDate = (date: Date): string =>
+  formatInTimeZone(date, TIME_ZONE, "yyyy-MM-dd")
+
+const isPostingHour = (date: Date): boolean => {
+  const hour = Number(formatInTimeZone(date, TIME_ZONE, "H"))
+  return hour >= POSTING_HOURS.from && hour < POSTING_HOURS.until
+}
+
+/** Discord renders these in each reader's own time zone. */
+const discordTimestamp = (date: Date, style: "F" | "R"): string =>
+  `<t:${Math.floor(date.getTime() / 1000)}:${style}>`
+
+const sleep = (ms: number): Promise<void> =>
+  new Promise((resolve) => setTimeout(resolve, ms))
+
+export {
+  discordTimestamp,
+  endOrDefault,
+  isPostingHour,
+  localDate,
+  parseActionNetworkTime,
+  sleep,
+  TIME_ZONE,
+}

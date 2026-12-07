@@ -9,7 +9,8 @@ This repo is set up to grow. New chapter tools, internal dashboards, campaign mi
 ```
 tidewater-dsa/
 ├── apps/
-│   └── website/   # Public-facing chapter website — see apps/website/README.md
+│   ├── website/     # Public-facing chapter website — see apps/website/README.md
+│   └── events-bot/  # Discord bot for Action Network events — see apps/events-bot/README.md
 └── packages/
     └── ui/        # Shared shadcn/ui components — see packages/ui/README.md
 ```
@@ -102,6 +103,7 @@ npm run dev          # Start all dev servers
 npm run build        # Production build
 npm run lint         # Lint all packages
 npm run typecheck    # Type check all packages
+npm test             # Run tests in every package that has them
 npm run format       # Format with Prettier
 npm run format:check # Check formatting without writing (useful in CI)
 npm run typegen      # Regenerate Sanity types (runs in every package that defines a `typegen` task)
