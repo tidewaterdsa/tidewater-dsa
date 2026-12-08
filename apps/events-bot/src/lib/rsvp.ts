@@ -48,6 +48,8 @@ interface RsvpEnv extends SyncEnv {
   ENVIRONMENT?: string
   /** Private channel for cancellation notices. Optional. */
   ORGANIZER_LOG_CHANNEL_ID?: string
+  /** Role pinged on cancellation notices. Optional. */
+  ORGANIZER_ROLE_ID?: string
 }
 
 /** One member's interaction: who, where to reply, and how to keep working after replying. */
@@ -241,7 +243,7 @@ const notifyOrganizers = async (
   await createMessage(
     { token: env.DISCORD_BOT_TOKEN ?? "", budget: createBudget(2) },
     channelId,
-    cancellationNotice(rsvp.userId, event, name)
+    cancellationNotice(rsvp.userId, event, name, env.ORGANIZER_ROLE_ID || null)
   )
   return true
 }

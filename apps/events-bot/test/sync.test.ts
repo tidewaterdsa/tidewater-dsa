@@ -320,6 +320,38 @@ describe("syncEvents", () => {
     expect(apis.messages.size).toBe(3)
   })
 
+  it("records what happened to each event, for the organizer log", async () => {
+    const { apis, sync } = setup([anEvent()])
+
+    const first = await sync()
+    expect(first.changes).toEqual([
+      {
+        eventId: "an-1",
+        title: "Chapter meeting",
+        startsAt: new Date("2026-12-10T00:00:00Z"),
+        actions: ["new", "announced"],
+      },
+    ])
+
+    apis.setActionNetworkEvents([anEvent({ "action_network:hidden": true })])
+    const next = await sync()
+    expect(next.changes).toMatchObject([{ actions: ["taken down"] }])
+  })
+
+  it("records why an event failed, and carries on with the rest", async () => {
+    const { apis, sync } = setup([anEvent(), readingGroup()])
+    apis.failDiscord("POST", /\/scheduled-events$/, 400)
+
+    const report = await sync()
+
+    expect(report.failures).toHaveLength(2)
+    expect(report.failures[0]).toMatchObject({
+      eventId: "an-1",
+      title: "Chapter meeting",
+      reason: expect.stringContaining("failed with 400"),
+    })
+  })
+
   it("leaves the database alone for events that haven't changed", async () => {
     const { sync, eventWrites } = setup([anEvent(), readingGroup()])
     await sync()

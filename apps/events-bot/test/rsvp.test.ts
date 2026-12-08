@@ -207,7 +207,7 @@ describe("RSVP form", () => {
 })
 
 describe("Cancel", () => {
-  it("drops the RSVP and tells organizers who to remove", async () => {
+  it("drops the RSVP and posts a card for organizers to act on", async () => {
     const { apis, db, sendAndSettle } = await withEvent({
       logChannel: LOG_CHANNEL,
     })
@@ -218,14 +218,62 @@ describe("Cancel", () => {
     expect(body).toEqual({ type: 6 })
     expect(await findRsvp(db, MEMBER, "an-1")).toBeNull()
     const notice = [...apis.messages.values()].find((message) =>
-      message.content?.includes("cancelled their RSVP")
+      message.embeds?.[0]?.title?.includes("Remove an RSVP")
     )
-    expect(notice?.content).toContain(`<@${MEMBER}> (Rosa Parks)`)
-    expect(notice?.content).toContain(
-      "https://admin.actionnetwork.org/events/chapter-meeting/manage#tab_delivery"
+    expect(notice?.content).toBeUndefined()
+    expect(notice?.allowed_mentions).toEqual({ parse: [] })
+    expect(notice?.embeds?.[0].description).toContain(
+      `<@${MEMBER}> (Rosa Parks) cancelled their RSVP for **Chapter meeting**`
     )
+    const buttons = JSON.stringify(notice?.components)
+    expect(buttons).toContain(
+      '"url":"https://admin.actionnetwork.org/events/chapter-meeting/manage#tab_delivery"'
+    )
+    expect(buttons).toContain('"custom_id":"rsvp-removed:an-1"')
     expect(apis.replyEdits.at(-1)?.content).toContain(
       "An organizer will take you off"
+    )
+  })
+
+  it("pings the organizer role when one is set, and only that role", async () => {
+    const { apis, sendAndSettle } = await withEvent({
+      logChannel: LOG_CHANNEL,
+      organizerRole: "role-organizers",
+    })
+    await sendAndSettle(formSubmission(FORM, ROSA, false))
+
+    await sendAndSettle(button("cancel-rsvp:an-1"))
+
+    const notice = [...apis.messages.values()].find((message) => message.embeds)
+    expect(notice?.content).toBe(
+      "<@&role-organizers> An RSVP needs removing in Action Network."
+    )
+    expect(notice?.allowed_mentions).toEqual({ roles: ["role-organizers"] })
+  })
+
+  it("greys the card out and says who handled it when Done is pressed", async () => {
+    const { send } = await withEvent({ logChannel: LOG_CHANNEL })
+    const notice = {
+      id: "notice-1",
+      embeds: [
+        {
+          title: "🚫 Remove an RSVP in Action Network",
+          description: `<@member-2> cancelled their RSVP for **Chapter meeting**.\nOn the event's RSVPs tab, tick their name…`,
+        },
+      ],
+    }
+
+    const body = await (
+      await send(button("rsvp-removed:an-1", { userId: "organizer-1" }, notice))
+    ).json()
+
+    expect(body.type).toBe(7)
+    expect(body.data.components).toEqual([])
+    const [card] = body.data.embeds
+    expect(card.title).toBe("✅ RSVP removed in Action Network")
+    expect(card.color).toBe(0x80848e)
+    expect(card.description).toBe(
+      `<@member-2> cancelled their RSVP for **Chapter meeting**.\nRemoved by <@organizer-1> <t:${NOW.getTime() / 1000}:R>.`
     )
   })
 

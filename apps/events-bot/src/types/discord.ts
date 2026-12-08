@@ -21,7 +21,7 @@ export type CommandAccess = Pick<
 /** The parts of a message the bot sets, for both posting and editing. */
 export type MessageBody = Pick<
   RESTPostAPIChannelMessageJSONBody,
-  "content" | "embeds" | "components" | "allowed_mentions"
+  "content" | "embeds" | "components" | "allowed_mentions" | "flags"
 >
 
 export type ScheduledEventBody = RESTPostAPIGuildScheduledEventJSONBody

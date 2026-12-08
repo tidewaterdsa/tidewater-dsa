@@ -8,6 +8,7 @@ interface TestInteraction {
   token: string
   member?: { user: { id: string }; roles: string[]; permissions: string }
   data?: object
+  message?: object
 }
 
 interface InteractionOptions {
@@ -91,8 +92,14 @@ const autocomplete = (name: string, typed: string) =>
     options: [{ name: "event", type: 3, value: typed, focused: true }],
   })
 
-const button = (customId: string, context?: InteractionOptions) =>
-  base(3, { component_type: 2, custom_id: customId }, context)
+const button = (
+  customId: string,
+  context?: InteractionOptions,
+  message: object = { id: "message-1", embeds: [] }
+) => ({
+  ...base(3, { component_type: 2, custom_id: customId }, context),
+  message,
+})
 
 /** A submitted RSVP form, shaped like Discord's Label-wrapped components. */
 const formSubmission = (

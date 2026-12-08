@@ -73,7 +73,14 @@ const logSyncOutcome = (trigger: string, outcome: SyncOutcome): void => {
   const prefix = `[events-bot] ${trigger} sync`
   if (outcome.status === "done") {
     const { report, requests } = outcome
-    console.log(`${prefix}:`, JSON.stringify({ ...report, requests }))
+    // Titles and reasons go to the organizer log; the Worker log gets counts.
+    const summary = {
+      ...report,
+      changes: report.changes.length,
+      failures: report.failures.length,
+      requests,
+    }
+    console.log(`${prefix}:`, JSON.stringify(summary))
   } else if (outcome.status === "busy") {
     console.log(`${prefix} skipped: another sync is running`)
   } else if (outcome.status === "not-configured") {

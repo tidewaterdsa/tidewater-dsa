@@ -44,7 +44,7 @@ const organizerField = ({
     "The bot checks Action Network every hour. `/sync` checks right away and tells you what changed.",
     "Action Network is the source of truth: edit, hide or cancel an event there and the bot follows. An event deleted by hand in Discord comes back.",
     logChannelId
-      ? `Cancelled RSVPs are posted in <#${logChannelId}> so someone can remove them in Action Network.`
+      ? `<#${logChannelId}> shows every sync's result, hourly, plus cancelled RSVPs to remove in Action Network.`
       : null,
     admin
       ? "Admins can let others use `/sync` under Server Settings → Integrations → the bot."

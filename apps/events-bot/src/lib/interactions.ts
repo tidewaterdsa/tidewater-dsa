@@ -28,9 +28,12 @@ import {
 import {
   CANCEL_BUTTON,
   parseCustomId,
+  REMOVED_BUTTON,
   RSVP_BUTTON,
+  rsvpRemovedUpdate,
   RSVP_FORM,
 } from "./rsvp-payloads"
+import { reportToOrganizers } from "./organizer-log"
 import { logSyncOutcome, runSync } from "./run-sync"
 
 const UPCOMING_LIMIT = 10
@@ -127,7 +130,8 @@ const eventsReply = async (env: InteractionsEnv): Promise<Response> => {
 const syncAndReport = async (
   env: InteractionsEnv,
   applicationId: string,
-  interactionToken: string
+  interactionToken: string,
+  userId: string
 ): Promise<void> => {
   // One budget for everything this run does, database queries included.
   const budget = createBudget(SUBREQUEST_LIMIT, REPLY_TIME_LIMIT_MS)
@@ -153,6 +157,7 @@ const syncAndReport = async (
     const reason = err instanceof Error ? err.message : "Unknown error"
     console.error("[events-bot] /sync reply failed:", reason)
   }
+  await reportToOrganizers(counted, outcome, `/sync by <@${userId}>`, budget)
 }
 
 /** Handles everything Discord posts to the Interactions Endpoint URL. */
@@ -205,6 +210,16 @@ const handleInteraction = async (
     if (id?.kind === RSVP_BUTTON)
       return reply(await startRsvp(rsvp, id.eventId))
     if (id?.kind === CANCEL_BUTTON) return reply(cancelRsvp(rsvp, id.eventId))
+    if (id?.kind === REMOVED_BUTTON) {
+      return reply({
+        type: InteractionResponseType.UpdateMessage,
+        data: rsvpRemovedUpdate(
+          interaction.message.embeds[0],
+          userId,
+          rsvp.now
+        ),
+      })
+    }
   }
 
   if (interaction.type === InteractionType.ModalSubmit) {
@@ -238,7 +253,12 @@ const handleInteraction = async (
     if (name === "sync") {
       // Discord wants an answer within 3 seconds; the sync takes longer.
       ctx.waitUntil(
-        syncAndReport(env, interaction.application_id, interaction.token)
+        syncAndReport(
+          env,
+          interaction.application_id,
+          interaction.token,
+          userId
+        )
       )
       return reply({
         type: InteractionResponseType.DeferredChannelMessageWithSource,

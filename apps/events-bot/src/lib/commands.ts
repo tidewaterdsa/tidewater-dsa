@@ -8,6 +8,7 @@ import { createBudget, type RequestBudget } from "./budget"
 import type { Db } from "./db"
 import { putGuildCommands } from "./discord"
 import { fingerprint } from "./fingerprint"
+import { plural } from "./text"
 import type { SyncOutcome } from "./run-sync"
 
 const COMMANDS_STATE_KEY = "commands_fingerprint"
@@ -67,9 +68,6 @@ interface CommandsEnv {
 }
 
 type RegisterResult = "registered" | "unchanged" | "not-configured"
-
-const plural = (count: number, noun: string): string =>
-  `${count} ${noun}${count === 1 ? "" : "s"}`
 
 /** Registers the slash commands when their definitions or the server change. */
 const registerCommands = async (

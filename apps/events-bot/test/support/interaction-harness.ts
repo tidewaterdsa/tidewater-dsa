@@ -18,6 +18,7 @@ interface HarnessOptions {
   /** Only "production" sends RSVPs to Action Network. */
   environment?: string
   logChannel?: string
+  organizerRole?: string
 }
 
 const storedEvent = (overrides: Partial<StoredEvent> = {}): StoredEvent => ({
@@ -43,6 +44,7 @@ const setupInteractions = (
     actionNetworkEvents = [],
     environment = "production",
     logChannel,
+    organizerRole,
   }: HarnessOptions = {}
 ) => {
   const apis = createFakeApis(actionNetworkEvents)
@@ -58,6 +60,7 @@ const setupInteractions = (
     DISCORD_GUILD_ID: GUILD,
     EVENTS_CHANNEL_ID: CHANNEL,
     ORGANIZER_LOG_CHANNEL_ID: logChannel,
+    ORGANIZER_ROLE_ID: organizerRole,
     DISCORD_BOT_TOKEN: "bot-token",
     ACTION_NETWORK_API_KEY: "an-key",
   }

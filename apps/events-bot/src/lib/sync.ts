@@ -37,8 +37,9 @@ const LOOKBACK_MS = 7 * 86_400_000
 // or two. An event is only started with this much left, so a post is never
 // made without being recorded.
 const EVENT_REQUESTS = 10
-// Left over for after the loop: pruning, releasing the lock, the /sync reply.
-const CLOSING_REQUESTS = 6
+// Left over for after the loop: pruning, releasing the lock, the organizer
+// log and the /sync reply.
+const CLOSING_REQUESTS = 10
 
 interface SyncOptions {
   db: Db
@@ -61,6 +62,29 @@ interface RunContext {
   report: SyncReport
 }
 
+type SyncAction =
+  | "new"
+  | "taken over"
+  | "announced"
+  | "updated"
+  | "old copies deleted"
+  | "cancelled"
+  | "taken down"
+
+/** One event's changes this run, for the organizer log. */
+interface SyncChange {
+  eventId: string
+  title: string
+  startsAt: Date
+  actions: SyncAction[]
+}
+
+interface SyncFailure {
+  eventId: string
+  title: string
+  reason: string
+}
+
 interface SyncReport {
   /** Discord events the bot made. */
   created: number
@@ -74,6 +98,8 @@ interface SyncReport {
   failed: number
   /** Out of requests or rate limited; the next run picks up the rest. */
   stoppedEarly: boolean
+  changes: SyncChange[]
+  failures: SyncFailure[]
 }
 
 const emptyReport = (): SyncReport => ({
@@ -86,7 +112,28 @@ const emptyReport = (): SyncReport => ({
   duplicatesDeleted: 0,
   failed: 0,
   stoppedEarly: false,
+  changes: [],
+  failures: [],
 })
+
+/** Records what happened to an event, once per action. */
+const noteChange = (
+  report: SyncReport,
+  event: { id: string; title: string; startsAt: Date },
+  action: SyncAction
+): void => {
+  let change = report.changes.find((entry) => entry.eventId === event.id)
+  if (!change) {
+    change = {
+      eventId: event.id,
+      title: event.title,
+      startsAt: event.startsAt,
+      actions: [],
+    }
+    report.changes.push(change)
+  }
+  if (!change.actions.includes(action)) change.actions.push(action)
+}
 
 const needRoomForEvent = (budget: RequestBudget): void => {
   if (!budget.hasRoom(EVENT_REQUESTS + CLOSING_REQUESTS)) {
@@ -210,6 +257,11 @@ const takeDown = async (
   row.state = target
   await save()
   run.report[target] += 1
+  noteChange(
+    run.report,
+    { id: row.an_id, title: row.title, startsAt: new Date(row.starts_at) },
+    target === "cancelled" ? "cancelled" : "taken down"
+  )
 }
 
 const reconcileEvent = async (
@@ -247,12 +299,14 @@ const reconcileEvent = async (
       if (mostInterested) {
         row.discord_event_id = mostInterested.id
         report.adopted += 1
+        noteChange(report, event, "taken over")
       } else {
         const payload = scheduledEventPayload(event, linksFor(run, row))
         const created = await createScheduledEvent(discord, guildId, payload)
         row.discord_event_id = created.id
         row.event_fingerprint = await fingerprint(payload)
         report.created += 1
+        noteChange(report, event, "new")
       }
       await save()
     }
@@ -264,6 +318,7 @@ const reconcileEvent = async (
     if (copy.id === row.discord_event_id || !copy.creator?.bot) continue
     await ignoreNotFound(deleteScheduledEvent(discord, guildId, copy.id))
     report.duplicatesDeleted += 1
+    noteChange(report, event, "old copies deleted")
   }
 
   if (!row.message_id && !started && isPostingHour(now)) {
@@ -272,6 +327,7 @@ const reconcileEvent = async (
     row.message_id = message.id
     row.message_fingerprint = await fingerprint(payload)
     report.posted += 1
+    noteChange(report, event, "announced")
     await save()
   }
 
@@ -289,7 +345,10 @@ const reconcileEvent = async (
         )
         row.event_fingerprint = print
         // Linking up a just-made or taken-over event isn't news.
-        if (existing?.event_fingerprint) report.updated += 1
+        if (existing?.event_fingerprint) {
+          report.updated += 1
+          noteChange(report, event, "updated")
+        }
       } catch (err) {
         if (!isNotFound(err)) throw err
         row.discord_event_id = null
@@ -305,7 +364,10 @@ const reconcileEvent = async (
       try {
         await editMessage(discord, channelId, row.message_id, payload)
         row.message_fingerprint = print
-        if (existing?.message_fingerprint) report.updated += 1
+        if (existing?.message_fingerprint) {
+          report.updated += 1
+          noteChange(report, event, "updated")
+        }
       } catch (err) {
         if (!isNotFound(err)) throw err
         row.message_id = null
@@ -338,14 +400,18 @@ const syncEvents = async ({
   const byId = new Map(anEvents.map((event) => [event.id, event]))
 
   // Log and skip a failing event; budget and rate limits end the run.
-  const attempt = async (label: string, step: () => Promise<void>) => {
+  const attempt = async (
+    target: { eventId: string; title: string },
+    step: () => Promise<void>
+  ) => {
     try {
       await step()
     } catch (err) {
       if (endsRunEarly(err)) throw err
       report.failed += 1
       const reason = err instanceof Error ? err.message : "Unknown error"
-      console.error(`[events-bot] ${label} failed:`, reason)
+      report.failures.push({ ...target, reason })
+      console.error(`[events-bot] ${target.title} failed:`, reason)
     }
   }
 
@@ -370,7 +436,9 @@ const syncEvents = async ({
         // Started before the lookback, so it wasn't requested, not deleted.
         if (!event && new Date(row.starts_at) < since) continue
         needRoomForEvent(budget)
-        await attempt(row.title, () => takeDown(run, row, target, event))
+        await attempt({ eventId: row.an_id, title: row.title }, () =>
+          takeDown(run, row, target, event)
+        )
       }
     }
 
@@ -384,7 +452,7 @@ const syncEvents = async ({
 
     for (const event of listable) {
       needRoomForEvent(budget)
-      await attempt(event.title, () =>
+      await attempt({ eventId: event.id, title: event.title }, () =>
         reconcileEvent(run, event, rows.get(event.id), guildEvents)
       )
     }
@@ -400,4 +468,11 @@ const syncEvents = async ({
   return report
 }
 
-export { syncEvents, type SyncOptions, type SyncReport }
+export {
+  syncEvents,
+  type SyncAction,
+  type SyncChange,
+  type SyncFailure,
+  type SyncOptions,
+  type SyncReport,
+}

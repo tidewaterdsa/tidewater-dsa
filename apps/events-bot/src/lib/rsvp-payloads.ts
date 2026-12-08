@@ -4,12 +4,16 @@ import {
   TextInputStyle,
   type APIActionRowComponent,
   type APIApplicationCommandOptionChoice,
+  type APIButtonComponent,
   type APIButtonComponentWithCustomId,
+  type APIEmbed,
+  type APIInteractionResponseCallbackData,
   type APIModalInteractionResponseCallbackData,
   type APITextInputComponent,
 } from "discord-api-types/v10"
 import type { MessageBody, UpcomingEvent } from "@/types"
 import { rsvpAdminUrl } from "./action-network"
+import { truncate } from "./text"
 import { discordTimestamp, shortLocalDate } from "./time"
 
 // Discord's limits.
@@ -22,6 +26,10 @@ const MAX_CANCEL_BUTTONS = 5
 const RSVP_BUTTON = "rsvp"
 const CANCEL_BUTTON = "cancel-rsvp"
 const RSVP_FORM = "rsvp-form"
+// On cancellation notices, for an organizer to mark the RSVP removed.
+const REMOVED_BUTTON = "rsvp-removed"
+const ACTION_ORANGE = 0xf59e0b
+const DONE_GREY = 0x80848e
 
 type RsvpProblem = "no-email" | "bad-email" | "bad-phone"
 
@@ -33,9 +41,6 @@ const PROBLEMS: Record<RsvpProblem, string> = {
 
 const noMentions = { parse: [] }
 
-const truncate = (text: string, max: number): string =>
-  text.length <= max ? text : `${text.slice(0, max - 1)}…`
-
 const customId = (kind: string, eventId: string): string => `${kind}:${eventId}`
 
 /** Splits a button or form ID back into its kind and event. */
@@ -46,9 +51,9 @@ const parseCustomId = (
   return kind && eventId ? { kind, eventId } : null
 }
 
-const row = (
-  ...buttons: APIButtonComponentWithCustomId[]
-): APIActionRowComponent<APIButtonComponentWithCustomId> => ({
+const row = <B extends APIButtonComponent>(
+  ...buttons: B[]
+): APIActionRowComponent<B> => ({
   type: ComponentType.ActionRow,
   components: buttons,
 })
@@ -186,18 +191,78 @@ const nothingToCancel = (): MessageBody => ({
   allowed_mentions: noMentions,
 })
 
-/** Posted to the organizer log channel. Action Network's API can't remove RSVPs. */
+/**
+ * Posted to the organizer log channel, since Action Network's API can't remove
+ * RSVPs. A card with buttons, so it stands out from the hourly sync posts.
+ */
 const cancellationNotice = (
   userId: string,
   event: UpcomingEvent,
-  name: string | null
+  name: string | null,
+  organizerRoleId: string | null
 ): MessageBody => {
   const adminUrl = event.url ? rsvpAdminUrl(event.url) : null
-  const where = adminUrl
-    ? `on [the event's RSVPs tab](${adminUrl}) in Action Network.`
-    : `on the RSVPs tab of the event's Manage page in Action Network.${event.url ? ` Event page: ${event.url}` : ""}`
+  const link = adminUrl
+    ? { label: "Open RSVPs tab", url: adminUrl }
+    : event.url
+      ? { label: "Open event page", url: event.url }
+      : null
+  const buttons: APIButtonComponent[] = [
+    ...(link
+      ? [
+          {
+            type: ComponentType.Button as const,
+            style: ButtonStyle.Link as const,
+            ...link,
+          },
+        ]
+      : []),
+    {
+      type: ComponentType.Button,
+      style: ButtonStyle.Success,
+      label: "Done",
+      custom_id: customId(REMOVED_BUTTON, event.id),
+    },
+  ]
+
   return {
-    content: `🚫 <@${userId}>${name ? ` (${name})` : ""} cancelled their RSVP for **${event.title}** on ${discordTimestamp(event.startsAt, "F")}.\nTo take them off, tick their name and click **Remove Submissions** ${where}`,
+    // Embeds can't ping, so the role goes in the message itself.
+    content: organizerRoleId
+      ? `<@&${organizerRoleId}> An RSVP needs removing in Action Network.`
+      : undefined,
+    embeds: [
+      {
+        title: "🚫 Remove an RSVP in Action Network",
+        color: ACTION_ORANGE,
+        description: [
+          `<@${userId}>${name ? ` (${name})` : ""} cancelled their RSVP for **${event.title}** on ${discordTimestamp(event.startsAt, "F")}.`,
+          "On the event's RSVPs tab, tick their name and click **Remove Submissions**, then press **Done** here.",
+        ].join("\n"),
+      },
+    ],
+    components: [row(...buttons)],
+    allowed_mentions: organizerRoleId
+      ? { roles: [organizerRoleId] }
+      : noMentions,
+  }
+}
+
+/** The notice once an organizer presses Done: grey, with who handled it. */
+const rsvpRemovedUpdate = (
+  notice: APIEmbed | undefined,
+  removedBy: string,
+  now: Date
+): APIInteractionResponseCallbackData => {
+  const who = notice?.description?.split("\n")[0] ?? "An RSVP was cancelled."
+  return {
+    embeds: [
+      {
+        title: "✅ RSVP removed in Action Network",
+        color: DONE_GREY,
+        description: `${who}\nRemoved by <@${removedBy}> ${discordTimestamp(now, "R")}.`,
+      },
+    ],
+    components: [],
     allowed_mentions: noMentions,
   }
 }
@@ -267,6 +332,7 @@ export {
   nothingToCancel,
   notOpen,
   parseCustomId,
+  REMOVED_BUTTON,
   RSVP_BUTTON,
   RSVP_FORM,
   rsvpButton,
@@ -274,5 +340,6 @@ export {
   rsvpConfirmation,
   rsvpFailed,
   rsvpForm,
+  rsvpRemovedUpdate,
   type RsvpProblem,
 }

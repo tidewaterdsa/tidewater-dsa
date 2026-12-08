@@ -25,6 +25,7 @@
     "DISCORD_GUILD_ID": "",
     "EVENTS_CHANNEL_ID": "",
     "ORGANIZER_LOG_CHANNEL_ID": "",
+    "ORGANIZER_ROLE_ID": "",
   },
   "d1_databases": [
     {
@@ -54,6 +55,7 @@
         "DISCORD_GUILD_ID": "1524576997932666931",
         "EVENTS_CHANNEL_ID": "1579878305530781898",
         "ORGANIZER_LOG_CHANNEL_ID": "1579944671444996116",
+        "ORGANIZER_ROLE_ID": "1579900424713015487",
       },
       "d1_databases": [
         {

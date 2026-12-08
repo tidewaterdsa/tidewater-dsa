@@ -14,6 +14,7 @@ import type { ActionNetworkEvent } from "@/types"
 import { command, createDiscordSigner, GUILD } from "./support/discord-requests"
 import {
   CHANNEL,
+  LOG_CHANNEL,
   NOW,
   setupInteractions,
   storedEvent,
@@ -132,6 +133,23 @@ describe("/sync", () => {
     expect(apis.commandPuts).toHaveLength(1)
     expect(apis.replyEdits[0].content).toContain("Slash commands updated")
     expect(apis.replyEdits[1].content).not.toContain("Slash commands")
+  })
+
+  it("posts what changed to the organizer log, saying who ran it", async () => {
+    const { apis, sendAndSettle } = setupInteractions(signer, {
+      actionNetworkEvents: [upcoming],
+      logChannel: LOG_CHANNEL,
+    })
+
+    await sendAndSettle(command("sync"))
+
+    const log = [...apis.messages.values()].find((message) =>
+      message.content?.includes("**Sync**")
+    )
+    expect(log?.content).toBe(
+      "✅ **Sync** (/sync by <@member-1>): 1 event changed\n• **Chapter meeting** (Wed Dec 9): new, announced"
+    )
+    expect(log?.allowed_mentions).toEqual({ parse: [] })
   })
 
   it("doesn't start a second sync while one is running", async () => {

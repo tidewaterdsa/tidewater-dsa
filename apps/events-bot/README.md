@@ -95,6 +95,21 @@ Discord allows only about one edit every 5 seconds to a channel's messages that 
 
 Action Network sends local time with a `Z` on the end. The bot reads it as New York time (`src/lib/time.ts`).
 
+## Organizer log
+
+`ORGANIZER_LOG_CHANNEL_ID` is a private channel for organizers. The bot posts there:
+
+- **Every sync's result, as a heartbeat:** one message per run, hourly or `/sync`, changed or not. A missing hour means the bot isn't running.
+  - "✅ **Sync** (hourly run): nothing changed"
+  - "✅ **Sync** (/sync by @someone): 1 event changed", then a line per event, such as "• **Phone bank** (Sat Dec 12): new, announced"
+  - "⚠️ **Sync** (hourly run): nothing changed, 1 event failed", with the reason for each failed event
+  - "❌ **Sync failed** (hourly run): Action Network API 401: Unauthorized", when the whole sync failed
+- **Cancelled RSVPs** to remove in Action Network (see [RSVPs](#rsvps)).
+
+✅ posts are sent silently, so they never notify anyone; ⚠️ and ❌ notify as usual, and so do cancellation cards. A run that finds another sync already going posts nothing; the one that's running reports.
+
+Every run also logs its counts to the Worker logs (Cloudflare dashboard → Workers → the bot → Logs).
+
 ## Commands
 
 | Command        | Who                             | Does                                                                            |
@@ -128,7 +143,9 @@ The RSVP goes straight to Action Network, the same as signing up on the event pa
 
 **What the bot keeps.** No names, emails or phone numbers. For each RSVP, it keeps the Discord user, the event and Action Network's IDs for the person and the RSVP, and deletes them 30 days after the event. Remember me adds the Discord user's Action Network person ID, kept until `/forgetme` or a year without use. The person's details are looked up fresh from Action Network for each one-click RSVP.
 
-**Cancelling.** Action Network's API can't remove an RSVP. Cancel removes the bot's record and posts a notice in the private organizer channel (`ORGANIZER_LOG_CHANNEL_ID`) naming the member, so an organizer can remove them in Action Network. The notice links to the RSVPs tab of the event's admin page (`admin.actionnetwork.org/events/<event>/manage`), where the organizer ticks the member's name and clicks **Remove Submissions**. Without that channel set, the member is told to contact an organizer.
+**Cancelling.** Action Network's API can't remove an RSVP; setting its status to "declined" is accepted but ignored. So Cancel removes the bot's record and posts an orange card in the private organizer channel (`ORGANIZER_LOG_CHANNEL_ID`) naming the member. Its **Open RSVPs tab** button goes to the event's admin page (`admin.actionnetwork.org/events/<event>/manage`), where an organizer ticks the member's name and clicks **Remove Submissions**. Then they press **Done** on the card, which turns it grey and records who handled it. Without that channel set, the member is told to contact an organizer.
+
+**Pinging organizers.** Set `ORGANIZER_ROLE_ID` to a role (such as Events Organizer) and each card pings it. The bot can only ping a role it's allowed to mention. In the log channel's permissions, give the bot **Mention @everyone, @here, and All Roles**. It only ever pings that one role.
 
 **Staging never sends RSVPs to Action Network.** Action Network has no test mode and RSVPs can't be deleted, so only the production Worker (`ENVIRONMENT` = `production`) sends them. Staging replies as if it worked and says it didn't send anything.
 

@@ -1,11 +1,12 @@
 import { createBudget, CRON_TIME_LIMIT_MS, SUBREQUEST_LIMIT } from "./budget"
 import { refreshCommands } from "./commands"
 import { withCountedDb } from "./db"
+import { reportToOrganizers, type OrganizerLogEnv } from "./organizer-log"
 import { sendReminders, type RemindersEnv } from "./reminders"
 import { pruneMembers } from "./rsvp-store"
 import { logSyncOutcome, runSync, type SyncEnv } from "./run-sync"
 
-interface ScheduledEnv extends SyncEnv, RemindersEnv {
+interface ScheduledEnv extends SyncEnv, RemindersEnv, OrganizerLogEnv {
   DISCORD_APPLICATION_ID?: string
 }
 
@@ -32,7 +33,9 @@ const runScheduledTasks = async (
     console.error("[events-bot] reminders failed:", reason)
   }
 
-  logSyncOutcome("hourly", await runSync(counted, now, budget))
+  const outcome = await runSync(counted, now, budget)
+  logSyncOutcome("hourly", outcome)
+  await reportToOrganizers(counted, outcome, "hourly run", budget)
 
   if (counted.EVENTS_DB) {
     await pruneMembers(counted.EVENTS_DB, now).catch((err) => {

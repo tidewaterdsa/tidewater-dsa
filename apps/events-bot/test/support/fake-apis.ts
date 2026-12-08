@@ -53,6 +53,8 @@ const createFakeApis = (initialEvents: ActionNetworkEvent[]) => {
   let actionNetworkStatus = 200
   let commandAccess: CommandAccess[] = []
   let commandAccessStatus = 200
+  let discordFailure: { method: string; path: RegExp; status: number } | null =
+    null
   const events = new Map<string, FakeScheduledEvent>()
   const messages = new Map<string, MessageBody>()
   /** "METHOD /path" for every request, in order. */
@@ -162,6 +164,16 @@ const createFakeApis = (initialEvents: ActionNetworkEvent[]) => {
       return Response.json(page)
     }
 
+    if (
+      discordFailure &&
+      method === discordFailure.method &&
+      discordFailure.path.test(url.pathname)
+    ) {
+      return Response.json(
+        { message: "Forced failure" },
+        { status: discordFailure.status }
+      )
+    }
     if (/\/applications\/[^/]+\/guilds\/[^/]+\/commands$/.test(url.pathname)) {
       const commands = JSON.parse(body) as CommandsBody
       commandPuts.push(commands)
@@ -218,6 +230,11 @@ const createFakeApis = (initialEvents: ActionNetworkEvent[]) => {
     commandAccess = next
   }
 
+  /** Makes matching Discord requests fail, e.g. posting to a channel. */
+  const failDiscord = (method: string, path: RegExp, status: number) => {
+    discordFailure = { method, path, status }
+  }
+
   const failCommandAccess = (status: number) => {
     commandAccessStatus = status
   }
@@ -230,6 +247,7 @@ const createFakeApis = (initialEvents: ActionNetworkEvent[]) => {
     events,
     failActionNetwork,
     failCommandAccess,
+    failDiscord,
     fetch,
     messages,
     people,

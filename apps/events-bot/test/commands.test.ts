@@ -27,6 +27,8 @@ const report = (overrides: Partial<SyncReport> = {}): SyncReport => ({
   duplicatesDeleted: 0,
   failed: 0,
   stoppedEarly: false,
+  changes: [],
+  failures: [],
   ...overrides,
 })
 

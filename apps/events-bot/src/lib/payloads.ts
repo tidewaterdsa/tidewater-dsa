@@ -13,6 +13,7 @@ import type {
   UpcomingEvent,
 } from "@/types"
 import { rsvpButton } from "./rsvp-payloads"
+import { truncate } from "./text"
 import { discordTimestamp, endOrDefault } from "./time"
 
 const DSA_RED = 0xec1f27
@@ -38,9 +39,6 @@ interface PostLinks {
   discordEventId: string | null
   messageId: string | null
 }
-
-const truncate = (text: string, max: number): string =>
-  text.length <= max ? text : `${text.slice(0, max - 1)}…`
 
 const messageUrl = (links: PostLinks): string | null =>
   links.messageId
