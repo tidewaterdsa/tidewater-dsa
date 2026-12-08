@@ -143,7 +143,9 @@ const syncSummary = (outcome: SyncOutcome): string => {
     )
   }
   if (report.stoppedEarly) {
-    lines.push("⏳ Stopped early. The rest goes out on the next hourly run.")
+    lines.push(
+      "⏳ Not finished: it stops early to stay within Discord's limits. Run `/sync` again to keep going, or the next hourly run (at :05) will finish it."
+    )
   }
   return lines.join("\n")
 }

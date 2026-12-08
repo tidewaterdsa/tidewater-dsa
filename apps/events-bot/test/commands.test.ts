@@ -94,7 +94,7 @@ describe("syncSummary", () => {
     }
     const summary = syncSummary(outcome)
     expect(summary).toContain("2 events failed")
-    expect(summary).toContain("next hourly run")
+    expect(summary).toContain("Run `/sync` again to keep going")
   })
 
   it("explains a sync that's already running", () => {

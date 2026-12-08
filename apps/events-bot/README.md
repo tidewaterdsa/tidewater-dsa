@@ -74,6 +74,8 @@ On its first run in a server, the bot takes over existing Discord events that li
 
 Each Discord event and announcement stores a hash of what was last sent. Change a template in `src/lib/payloads.ts` and the following runs edit every upcoming post to match.
 
+Discord allows only about one edit every 5 seconds to a channel's messages that are more than an hour old ("Maximum number of edits to messages older than 1 hour reached"). The bot waits these out within each run's time limit: the hourly run can spend 5 minutes, enough for dozens of posts, while `/sync` stops after 20 seconds, about 4 edits, and says so.
+
 ### Time zones
 
 Action Network sends local time with a `Z` on the end. The bot reads it as New York time (`src/lib/time.ts`).
