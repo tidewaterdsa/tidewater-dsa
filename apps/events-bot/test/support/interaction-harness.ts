@@ -54,6 +54,7 @@ const setupInteractions = (
     EVENTS_DB: db,
     ENVIRONMENT: environment,
     DISCORD_PUBLIC_KEY: signer.publicKey,
+    DISCORD_APPLICATION_ID: "app-1",
     DISCORD_GUILD_ID: GUILD,
     EVENTS_CHANNEL_ID: CHANNEL,
     ORGANIZER_LOG_CHANNEL_ID: logChannel,

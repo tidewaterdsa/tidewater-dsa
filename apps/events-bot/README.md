@@ -97,7 +97,7 @@ Action Network sends local time with a `Z` on the end. The bot reads it as New Y
 
 **Appointing organizers.** `/sync` starts out admin-only. To let others use it, a server admin goes to Server Settings → Integrations → the bot → `/sync`, and adds a role (such as an organizer role) or individual members. Nobody else needs admin rights.
 
-The bot registers its commands itself during the hourly run, whenever their definitions change, so a deploy that changes them shows up in Discord within the hour.
+The bot registers its commands itself whenever their definitions change, during the hourly run or on `/sync`. After a deploy that changes them, run `/sync` to see them right away; otherwise they show up within the hour.
 
 ## RSVPs
 

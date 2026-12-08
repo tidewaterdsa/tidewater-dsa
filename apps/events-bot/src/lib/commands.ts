@@ -97,6 +97,19 @@ const registerCommands = async (env: CommandsEnv): Promise<RegisterResult> => {
   return "registered"
 }
 
+/** Registers if needed. Logs instead of throwing, so whatever runs next still does. */
+const refreshCommands = async (env: CommandsEnv): Promise<boolean> => {
+  try {
+    const registered = (await registerCommands(env)) === "registered"
+    if (registered) console.log("[events-bot] slash commands registered")
+    return registered
+  } catch (err) {
+    const reason = err instanceof Error ? err.message : "Unknown error"
+    console.error("[events-bot] command registration failed:", reason)
+    return false
+  }
+}
+
 /** The private reply `/sync` edits in once the sync finishes. */
 const syncSummary = (outcome: SyncOutcome): string => {
   if (outcome.status === "busy") {
@@ -135,4 +148,11 @@ const syncSummary = (outcome: SyncOutcome): string => {
   return lines.join("\n")
 }
 
-export { COMMANDS, registerCommands, SYNC_COMMAND_ID_KEY, syncSummary }
+export {
+  COMMANDS,
+  type CommandsEnv,
+  refreshCommands,
+  registerCommands,
+  SYNC_COMMAND_ID_KEY,
+  syncSummary,
+}

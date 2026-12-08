@@ -9,7 +9,7 @@ import {
   type APIInteractionResponse,
 } from "discord-api-types/v10"
 import { createBudget } from "./budget"
-import { syncSummary } from "./commands"
+import { refreshCommands, syncSummary, type CommandsEnv } from "./commands"
 import { editOriginalResponse } from "./discord"
 import { loadUpcomingEvents } from "./events-store"
 import { startHelp } from "./help"
@@ -34,9 +34,12 @@ import { logSyncOutcome, runSync } from "./run-sync"
 
 const UPCOMING_LIMIT = 10
 
-interface InteractionsEnv extends RsvpEnv {
+interface InteractionsEnv extends RsvpEnv, CommandsEnv {
   DISCORD_PUBLIC_KEY?: string
 }
+
+const COMMANDS_UPDATED =
+  "🔄 Slash commands updated. If a new one doesn't show up, reload Discord (Ctrl+R)."
 
 interface WaitUntil {
   waitUntil(promise: Promise<void>): void
@@ -125,14 +128,22 @@ const syncAndReport = async (
   applicationId: string,
   interactionToken: string
 ): Promise<void> => {
+  // Also picks up commands from a deploy without waiting for the hourly run.
+  const commandsUpdated = await refreshCommands(env)
   const outcome = await runSync(env, new Date())
   logSyncOutcome("/sync", outcome)
+  const content = [
+    syncSummary(outcome),
+    commandsUpdated ? COMMANDS_UPDATED : null,
+  ]
+    .filter((line) => line !== null)
+    .join("\n")
   try {
     await editOriginalResponse(
       { token: env.DISCORD_BOT_TOKEN ?? "", budget: createBudget(2) },
       applicationId,
       interactionToken,
-      { content: syncSummary(outcome), allowed_mentions: { parse: [] } }
+      { content, allowed_mentions: { parse: [] } }
     )
   } catch (err) {
     const reason = err instanceof Error ? err.message : "Unknown error"

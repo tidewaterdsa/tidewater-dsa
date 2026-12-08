@@ -117,10 +117,21 @@ describe("/sync", () => {
     const body = await sendAndSettle(command("sync"))
 
     expect(body).toEqual({ type: 5, data: { flags: 64 } })
-    expect(apis.replyEdits[0].content).toBe(
-      "✅ Sync complete: 1 new, 1 announced."
+    expect(apis.replyEdits[0].content).toMatch(
+      /^✅ Sync complete: 1 new, 1 announced\.\n/
     )
     expect(apis.events.size).toBe(1)
+  })
+
+  it("registers changed commands too, so a deploy needn't wait an hour", async () => {
+    const { apis, sendAndSettle } = setupInteractions(signer)
+
+    await sendAndSettle(command("sync"))
+    await sendAndSettle(command("sync"))
+
+    expect(apis.commandPuts).toHaveLength(1)
+    expect(apis.replyEdits[0].content).toContain("Slash commands updated")
+    expect(apis.replyEdits[1].content).not.toContain("Slash commands")
   })
 
   it("doesn't start a second sync while one is running", async () => {
