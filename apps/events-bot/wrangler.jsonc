@@ -20,8 +20,8 @@
   // Worker secrets; see the README.
   "vars": {
     "ENVIRONMENT": "production",
-    "DISCORD_APPLICATION_ID": "",
-    "DISCORD_PUBLIC_KEY": "",
+    "DISCORD_APPLICATION_ID": "1579873075971883070",
+    "DISCORD_PUBLIC_KEY": "dbecd24a38e8f1a55222943df2b6f7c99e12d657ac56faaa04f9d0f9408d6d7d",
     "DISCORD_GUILD_ID": "",
     "EVENTS_CHANNEL_ID": "",
     "ORGANIZER_LOG_CHANNEL_ID": "",
