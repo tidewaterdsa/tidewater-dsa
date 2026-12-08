@@ -22,13 +22,22 @@ const shortLocalDate = (date: Date): string =>
 const localDate = (date: Date): string =>
   formatInTimeZone(date, TIME_ZONE, "yyyy-MM-dd")
 
+const localHour = (date: Date): number =>
+  Number(formatInTimeZone(date, TIME_ZONE, "H"))
+
+/** Whole calendar days from `from` to `to` in New York: 0 is the same day. */
+const localDaysBetween = (from: Date, to: Date): number =>
+  Math.round(
+    (Date.parse(localDate(to)) - Date.parse(localDate(from))) / 86_400_000
+  )
+
 const isPostingHour = (date: Date): boolean => {
-  const hour = Number(formatInTimeZone(date, TIME_ZONE, "H"))
+  const hour = localHour(date)
   return hour >= POSTING_HOURS.from && hour < POSTING_HOURS.until
 }
 
-/** Discord renders these in each reader's own time zone. */
-const discordTimestamp = (date: Date, style: "F" | "R"): string =>
+/** Discord renders these in each reader's own time zone. "t" is the time alone. */
+const discordTimestamp = (date: Date, style: "F" | "R" | "t"): string =>
   `<t:${Math.floor(date.getTime() / 1000)}:${style}>`
 
 const sleep = (ms: number): Promise<void> =>
@@ -38,7 +47,10 @@ export {
   discordTimestamp,
   endOrDefault,
   isPostingHour,
+  POSTING_HOURS,
   localDate,
+  localDaysBetween,
+  localHour,
   parseActionNetworkTime,
   shortLocalDate,
   sleep,

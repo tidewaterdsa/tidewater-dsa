@@ -13,6 +13,8 @@ const API_BASE = "https://discord.com/api/v10"
 // Discord rejects bot requests without this exact shape.
 const USER_AGENT = "DiscordBot (https://tidewaterdsa.org, 1)"
 const MAX_ATTEMPTS = 4
+// Discord IDs carry their creation time, in milliseconds since 2015.
+const DISCORD_EPOCH = 1_420_070_400_000
 
 /** Passed to every call: the bot's token and this run's request budget. */
 interface DiscordContext {
@@ -41,6 +43,10 @@ class DiscordApiError extends Error {
     this.code = code
   }
 }
+
+/** When a message or other Discord object was made. Null for anything that isn't an ID. */
+const snowflakeTime = (id: string): Date | null =>
+  /^\d+$/.test(id) ? new Date(Number(BigInt(id) >> 22n) + DISCORD_EPOCH) : null
 
 const isNotFound = <E>(err: E): boolean =>
   err instanceof DiscordApiError && err.status === 404
@@ -237,5 +243,6 @@ export {
   isRateLimited,
   listScheduledEvents,
   putGuildCommands,
+  snowflakeTime,
   type DiscordContext,
 }

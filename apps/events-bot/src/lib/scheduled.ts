@@ -1,9 +1,11 @@
-import { CRON_TIME_LIMIT_MS } from "./budget"
+import { createBudget, CRON_TIME_LIMIT_MS, SUBREQUEST_LIMIT } from "./budget"
 import { refreshCommands } from "./commands"
+import { withCountedDb } from "./db"
+import { sendReminders, type RemindersEnv } from "./reminders"
 import { pruneMembers } from "./rsvp-store"
 import { logSyncOutcome, runSync, type SyncEnv } from "./run-sync"
 
-interface ScheduledEnv extends SyncEnv {
+interface ScheduledEnv extends SyncEnv, RemindersEnv {
   DISCORD_APPLICATION_ID?: string
 }
 
@@ -12,13 +14,28 @@ const runScheduledTasks = async (
   env: ScheduledEnv,
   scheduledTime: number
 ): Promise<void> => {
-  await refreshCommands(env)
-
   const now = new Date(scheduledTime)
-  logSyncOutcome("hourly", await runSync(env, now, CRON_TIME_LIMIT_MS))
+  // Cloudflare caps one run's requests and queries together, so they share one budget.
+  const budget = createBudget(SUBREQUEST_LIMIT, CRON_TIME_LIMIT_MS)
+  const counted = withCountedDb(env, budget)
 
-  if (env.EVENTS_DB) {
-    await pruneMembers(env.EVENTS_DB, now).catch((err) => {
+  await refreshCommands(counted, budget)
+
+  // Before the sync, so a busy sync can't crowd them out.
+  try {
+    const reminders = await sendReminders(counted, now, budget)
+    if (reminders && (reminders.sent > 0 || reminders.failed > 0)) {
+      console.log("[events-bot] reminders:", JSON.stringify(reminders))
+    }
+  } catch (err) {
+    const reason = err instanceof Error ? err.message : "Unknown error"
+    console.error("[events-bot] reminders failed:", reason)
+  }
+
+  logSyncOutcome("hourly", await runSync(counted, now, budget))
+
+  if (counted.EVENTS_DB) {
+    await pruneMembers(counted.EVENTS_DB, now).catch((err) => {
       const reason = err instanceof Error ? err.message : "Unknown error"
       console.error("[events-bot] pruning members failed:", reason)
     })

@@ -22,6 +22,7 @@ import {
   type StoredEvent,
 } from "./events-store"
 import { fingerprint } from "./fingerprint"
+import { deleteReminders, loadReminderMessages } from "./reminder-store"
 import {
   announcementPayload,
   cancelledAnnouncementPayload,
@@ -32,6 +33,12 @@ import { endOrDefault, isPostingHour } from "./time"
 
 // How far back to ask Action Network for events. Covers multi-day events.
 const LOOKBACK_MS = 7 * 86_400_000
+// The most one event can take: create, post and edit, each saved, plus a retry
+// or two. An event is only started with this much left, so a post is never
+// made without being recorded.
+const EVENT_REQUESTS = 10
+// Left over for after the loop: pruning, releasing the lock, the /sync reply.
+const CLOSING_REQUESTS = 6
 
 interface SyncOptions {
   db: Db
@@ -80,6 +87,12 @@ const emptyReport = (): SyncReport => ({
   failed: 0,
   stoppedEarly: false,
 })
+
+const needRoomForEvent = (budget: RequestBudget): void => {
+  if (!budget.hasRoom(EVENT_REQUESTS + CLOSING_REQUESTS)) {
+    throw new BudgetExhausted("Not enough requests left for another event")
+  }
+}
 
 const endsRunEarly = <E>(err: E): boolean =>
   err instanceof BudgetExhausted || isRateLimited(err)
@@ -136,6 +149,12 @@ const toRow = (
   updated_at: now.toISOString(),
 })
 
+/** Ignores updated_at, which changes every run. */
+const hasChanged = (row: StoredEvent, saved: StoredEvent): boolean =>
+  (Object.keys(row) as (keyof StoredEvent)[]).some(
+    (key) => key !== "updated_at" && row[key] !== saved[key]
+  )
+
 const ignoreNotFound = async (request: Promise<void>): Promise<void> => {
   try {
     await request
@@ -152,6 +171,12 @@ const takeDown = async (
 ): Promise<void> => {
   const { db, discord, guildId, channelId, now } = run
   const save = () => saveEvent(db, { ...row, updated_at: now.toISOString() })
+
+  // "Happening today" for a cancelled event would mislead.
+  for (const messageId of await loadReminderMessages(db, row.an_id)) {
+    await ignoreNotFound(deleteMessage(discord, channelId, messageId))
+  }
+  await deleteReminders(db, row.an_id)
 
   if (row.discord_event_id) {
     await ignoreNotFound(
@@ -195,7 +220,13 @@ const reconcileEvent = async (
 ): Promise<void> => {
   const { db, discord, guildId, channelId, now, report } = run
   const row = toRow(event, existing, now)
-  const save = () => saveEvent(db, row)
+  // Writes only what changed since the last save; most hours nothing has.
+  let saved: StoredEvent | undefined = existing
+  const save = async () => {
+    if (saved && !hasChanged(row, saved)) return
+    await saveEvent(db, row)
+    saved = { ...row }
+  }
   const started = event.startsAt <= now
   const pageUrl = event.url
   const copies = pageUrl
@@ -264,7 +295,6 @@ const reconcileEvent = async (
         row.discord_event_id = null
         row.event_fingerprint = null
       }
-      await save()
     }
   }
 
@@ -339,6 +369,7 @@ const syncEvents = async ({
         if (target === "listed" || target === row.state || ended) continue
         // Started before the lookback, so it wasn't requested, not deleted.
         if (!event && new Date(row.starts_at) < since) continue
+        needRoomForEvent(budget)
         await attempt(row.title, () => takeDown(run, row, target, event))
       }
     }
@@ -352,6 +383,7 @@ const syncEvents = async ({
       .sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime())
 
     for (const event of listable) {
+      needRoomForEvent(budget)
       await attempt(event.title, () =>
         reconcileEvent(run, event, rows.get(event.id), guildEvents)
       )

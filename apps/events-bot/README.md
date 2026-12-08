@@ -66,6 +66,21 @@ Times in announcements use Discord timestamps, which show in each reader's own t
 
 One sync runs at a time. If `/sync` lands while the hourly run is going, it says so instead of starting a second one.
 
+## Reminders
+
+Each hourly run also posts reminders in the events channel, with the old bot's wording and schedule:
+
+- **A week before,** from 8am Eastern: "Comrades! ☭🌹 Reminder, **Event** is happening in a week on …, please RSVP if you plan on attending!"
+- **On the day,** from 7am Eastern: "Comrades! ☭🌹 **Event** is happening today at …! Don't forget to RSVP if you are going!"
+
+Each carries the same buttons as the announcement: RSVP, the event page, Add to Google Calendar and the Discord event. The old bot's markdown calendar link, which Discord showed as raw text, is gone.
+
+- **Never twice:** each reminder sent is recorded in the `reminders` table.
+- **Missed runs catch up** later the same day, until 9pm.
+- **Skipped** for events with no announcement yet, and when the announcement went out in the last 24 hours, since a reminder would only repeat it.
+- **Taken down with the event:** if an event is cancelled or hidden in Action Network, its reminders are deleted.
+- A reminder isn't edited if the event changes afterwards. The announcement and Discord event are.
+
 ### Taking over from the old bot
 
 On its first run in a server, the bot takes over existing Discord events that link to the same Action Network page instead of making new ones. It keeps the copy with the most Interested, deletes other copies made by bots, and leaves copies a person made.
@@ -182,7 +197,7 @@ Everything else lives in `wrangler.jsonc`. Don't add plain-text variables in the
 
 ### Limits
 
-- **50 outbound requests per run** on the Workers free plan. Sync stops at 45 and the next hourly run carries on, so a big first import can take a few hours to post everything.
+- **50 subrequests per run** on the Workers free plan, and database queries count as well as calls to Discord and Action Network. Each run (the hourly one, or a `/sync`) gets one budget of 48 for everything it does. The sync only starts an event when there's room to finish it and record it, so a post is never made without being saved, which would mean a duplicate next time. When the budget runs low it stops, and the next run carries on, so a big first import can take a few hours to post everything. Events that haven't changed cost no database writes.
 - **Action Network allows 4 calls a second** and returns at most 25 events a page. The bot filters by start date, so the request stays a page or two however much history the chapter has. When there are more pages, they're fetched 300ms apart.
 - **5 Cron Triggers per account** on the free plan. The website uses one and each bot Worker one.
 - **Discord wants a command answered within 3 seconds.** `/sync` replies "thinking" straight away and edits in the result when the sync finishes.

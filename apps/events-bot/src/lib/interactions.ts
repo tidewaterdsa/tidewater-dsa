@@ -8,8 +8,9 @@ import {
   type APIInteraction,
   type APIInteractionResponse,
 } from "discord-api-types/v10"
-import { createBudget, REPLY_TIME_LIMIT_MS } from "./budget"
+import { createBudget, REPLY_TIME_LIMIT_MS, SUBREQUEST_LIMIT } from "./budget"
 import { refreshCommands, syncSummary, type CommandsEnv } from "./commands"
+import { withCountedDb } from "./db"
 import { editOriginalResponse } from "./discord"
 import { loadUpcomingEvents } from "./events-store"
 import { startHelp } from "./help"
@@ -128,9 +129,12 @@ const syncAndReport = async (
   applicationId: string,
   interactionToken: string
 ): Promise<void> => {
+  // One budget for everything this run does, database queries included.
+  const budget = createBudget(SUBREQUEST_LIMIT, REPLY_TIME_LIMIT_MS)
+  const counted = withCountedDb(env, budget)
   // Also picks up commands from a deploy without waiting for the hourly run.
-  const commandsUpdated = await refreshCommands(env)
-  const outcome = await runSync(env, new Date(), REPLY_TIME_LIMIT_MS)
+  const commandsUpdated = await refreshCommands(counted, budget)
+  const outcome = await runSync(counted, new Date(), budget)
   logSyncOutcome("/sync", outcome)
   const content = [
     syncSummary(outcome),
@@ -140,7 +144,7 @@ const syncAndReport = async (
     .join("\n")
   try {
     await editOriginalResponse(
-      { token: env.DISCORD_BOT_TOKEN ?? "", budget: createBudget(2) },
+      { token: env.DISCORD_BOT_TOKEN ?? "", budget },
       applicationId,
       interactionToken,
       { content, allowed_mentions: { parse: [] } }

@@ -1,5 +1,6 @@
-// Workers Free allows 50 outbound fetches per invocation; keep some slack.
-const SYNC_REQUEST_LIMIT = 45
+// Workers Free allows 50 subrequests per invocation, database queries
+// included. One budget covers a whole run; keep some slack.
+const SUBREQUEST_LIMIT = 48
 // Work left running after a reply is cut off 30 seconds later.
 const REPLY_TIME_LIMIT_MS = 20_000
 // Cron runs may take 15 minutes; a sync needs far less, even waiting out rate limits.
@@ -15,6 +16,8 @@ class BudgetExhausted extends Error {
 interface RequestBudget {
   /** Call before every fetch, retries included. */
   take: () => void
+  /** Whether `count` more fit, so a step isn't started only to be cut off halfway. */
+  hasRoom: (count: number) => boolean
   /** Whether waiting this long still ends inside the run's time limit. */
   canWait: (ms: number) => boolean
   readonly used: number
@@ -36,6 +39,7 @@ const createBudget = (
       }
       used += 1
     },
+    hasRoom: (count) => limit - used >= count && Date.now() < deadline,
     canWait: (ms) => Date.now() + ms < deadline,
     get used() {
       return used
@@ -48,6 +52,6 @@ export {
   createBudget,
   CRON_TIME_LIMIT_MS,
   REPLY_TIME_LIMIT_MS,
-  SYNC_REQUEST_LIMIT,
+  SUBREQUEST_LIMIT,
   type RequestBudget,
 }

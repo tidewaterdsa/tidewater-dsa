@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { createBudget } from "@/lib/budget"
+import { countQueries, type Db } from "@/lib/db"
 import { syncEvents } from "@/lib/sync"
 import type { ActionNetworkEvent } from "@/types"
 import { createFakeApis } from "./support/fake-apis"
@@ -34,20 +35,30 @@ const readingGroup = (): ActionNetworkEvent =>
 const setup = (initial: ActionNetworkEvent[]) => {
   const apis = createFakeApis(initial)
   vi.stubGlobal("fetch", apis.fetch)
-  const db = createTestDb()
+  const plain = createTestDb()
+  /** Writes to the events table, to check unchanged events are left alone. */
+  const eventWrites: string[] = []
+  const db: Db = {
+    prepare: (query) => {
+      if (query.includes("INSERT INTO events")) eventWrites.push(query)
+      return plain.prepare(query)
+    },
+  }
 
-  const sync = ({ now = NOON, requestLimit = 45 } = {}) =>
-    syncEvents({
-      db,
+  const sync = ({ now = NOON, requestLimit = 45, countDb = false } = {}) => {
+    const budget = createBudget(requestLimit)
+    return syncEvents({
+      db: countDb ? countQueries(db, budget) : db,
       token: "bot-token",
       apiKey: "an-key",
-      budget: createBudget(requestLimit),
+      budget,
       guildId: GUILD,
       channelId: CHANNEL,
       now,
     })
+  }
 
-  return { apis, sync }
+  return { apis, sync, eventWrites }
 }
 
 type FakeApis = ReturnType<typeof createFakeApis>
@@ -289,5 +300,34 @@ describe("syncEvents", () => {
     expect(next.stoppedEarly).toBe(false)
     expect(apis.events.size).toBe(2)
     expect(apis.messages.size).toBe(2)
+  })
+
+  it("never starts an event it can't finish, counting database queries", async () => {
+    const phoneBank = anEvent({
+      identifiers: ["action_network:an-3"],
+      title: "Phone bank",
+      browser_url: "https://actionnetwork.org/events/phone-bank",
+      start_date: "2026-12-12T19:00:00Z",
+    })
+    const { apis, sync } = setup([anEvent(), readingGroup(), phoneBank])
+
+    const first = await sync({ requestLimit: 30, countDb: true })
+    expect(first.stoppedEarly).toBe(true)
+    expect(first.posted).toBe(2)
+
+    await sync()
+    expect(apis.events.size).toBe(3)
+    expect(apis.messages.size).toBe(3)
+  })
+
+  it("leaves the database alone for events that haven't changed", async () => {
+    const { sync, eventWrites } = setup([anEvent(), readingGroup()])
+    await sync()
+    eventWrites.length = 0
+
+    const report = await sync()
+
+    expect(report).toMatchObject({ created: 0, posted: 0, updated: 0 })
+    expect(eventWrites).toHaveLength(0)
   })
 })

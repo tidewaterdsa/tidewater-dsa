@@ -4,7 +4,7 @@ import {
 } from "discord-api-types/v10"
 import type { CommandsBody } from "@/types"
 import { getState, setState } from "./bot-state"
-import { createBudget } from "./budget"
+import { createBudget, type RequestBudget } from "./budget"
 import type { Db } from "./db"
 import { putGuildCommands } from "./discord"
 import { fingerprint } from "./fingerprint"
@@ -72,7 +72,10 @@ const plural = (count: number, noun: string): string =>
   `${count} ${noun}${count === 1 ? "" : "s"}`
 
 /** Registers the slash commands when their definitions or the server change. */
-const registerCommands = async (env: CommandsEnv): Promise<RegisterResult> => {
+const registerCommands = async (
+  env: CommandsEnv,
+  budget: RequestBudget = createBudget(2)
+): Promise<RegisterResult> => {
   const {
     EVENTS_DB: db,
     DISCORD_APPLICATION_ID: applicationId,
@@ -84,7 +87,7 @@ const registerCommands = async (env: CommandsEnv): Promise<RegisterResult> => {
   const print = await fingerprint({ applicationId, guildId, COMMANDS })
   if ((await getState(db, COMMANDS_STATE_KEY)) === print) return "unchanged"
 
-  const ctx = { token, budget: createBudget(2) }
+  const ctx = { token, budget }
   const registered = await putGuildCommands(
     ctx,
     applicationId,
@@ -98,9 +101,12 @@ const registerCommands = async (env: CommandsEnv): Promise<RegisterResult> => {
 }
 
 /** Registers if needed. Logs instead of throwing, so whatever runs next still does. */
-const refreshCommands = async (env: CommandsEnv): Promise<boolean> => {
+const refreshCommands = async (
+  env: CommandsEnv,
+  budget?: RequestBudget
+): Promise<boolean> => {
   try {
-    const registered = (await registerCommands(env)) === "registered"
+    const registered = (await registerCommands(env, budget)) === "registered"
     if (registered) console.log("[events-bot] slash commands registered")
     return registered
   } catch (err) {

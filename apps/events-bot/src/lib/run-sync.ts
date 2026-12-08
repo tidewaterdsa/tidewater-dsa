@@ -1,5 +1,5 @@
 import { acquireSyncLock } from "./bot-state"
-import { createBudget, SYNC_REQUEST_LIMIT } from "./budget"
+import type { RequestBudget } from "./budget"
 import type { Db } from "./db"
 import { syncEvents, type SyncReport } from "./sync"
 
@@ -26,10 +26,11 @@ const SYNC_SETTINGS = [
 ] as const
 
 /** A locked sync, shared by the hourly cron and `/sync`. Never throws. */
+/** `budget` is the whole run's; the sync leaves room for what comes after it. */
 const runSync = async (
   env: SyncEnv,
   now: Date,
-  timeLimitMs: number
+  budget: RequestBudget
 ): Promise<SyncOutcome> => {
   const {
     EVENTS_DB: db,
@@ -47,7 +48,6 @@ const runSync = async (
     const release = await acquireSyncLock(db, now)
     if (!release) return { status: "busy" }
 
-    const budget = createBudget(SYNC_REQUEST_LIMIT, timeLimitMs)
     try {
       const report = await syncEvents({
         db,

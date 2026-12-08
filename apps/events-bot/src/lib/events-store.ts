@@ -111,6 +111,14 @@ const pruneEvents = async (db: Db, now: Date): Promise<void> => {
     .bind(cutoff)
     .run()
   await db
+    .prepare(
+      `DELETE FROM reminders WHERE an_event_id IN (
+         SELECT an_id FROM events WHERE COALESCE(ends_at, starts_at) < ?
+       )`
+    )
+    .bind(cutoff)
+    .run()
+  await db
     .prepare("DELETE FROM events WHERE COALESCE(ends_at, starts_at) < ?")
     .bind(cutoff)
     .run()

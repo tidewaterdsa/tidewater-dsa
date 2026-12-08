@@ -119,6 +119,25 @@ const scheduledEventPayload = (
   }
 }
 
+/** RSVP first, then links to the event page, Google Calendar and the Discord event. */
+const eventButtons = (
+  event: ChapterEvent,
+  links: PostLinks
+): MessageBody["components"] => {
+  const calendarUrl = googleCalendarUrl(event)
+  const eventUrl = discordEventUrl(links)
+  const buttons = [
+    rsvpButton(event.id),
+    event.url && event.url.length <= MAX_BUTTON_URL
+      ? linkButton("Event page", event.url)
+      : null,
+    calendarUrl ? linkButton("Add to Google Calendar", calendarUrl) : null,
+    eventUrl ? linkButton("Discord event", eventUrl) : null,
+  ].filter((button) => button !== null)
+
+  return [{ type: ComponentType.ActionRow, components: buttons }]
+}
+
 const announcementPayload = (
   event: ChapterEvent,
   links: PostLinks
@@ -136,17 +155,6 @@ const announcementPayload = (
     })
   }
 
-  const calendarUrl = googleCalendarUrl(event)
-  const eventUrl = discordEventUrl(links)
-  const buttons = [
-    rsvpButton(event.id),
-    event.url && event.url.length <= MAX_BUTTON_URL
-      ? linkButton("Event page", event.url)
-      : null,
-    calendarUrl ? linkButton("Add to Google Calendar", calendarUrl) : null,
-    eventUrl ? linkButton("Discord event", eventUrl) : null,
-  ].filter((button) => button !== null)
-
   return {
     content: "Comrades! ☭🌹 A new event has been created!",
     embeds: [
@@ -158,14 +166,25 @@ const announcementPayload = (
         footer: { text: ANNOUNCEMENT_HINT },
       },
     ],
-    components:
-      buttons.length > 0
-        ? [{ type: ComponentType.ActionRow, components: buttons }]
-        : [],
+    components: eventButtons(event, links),
     // Titles come from Action Network; don't let one ping @everyone.
     allowed_mentions: { parse: [] },
   }
 }
+
+/** The old bot's reminder wording, with buttons in place of `!rsvp` and raw links. */
+const reminderPayload = (
+  event: ChapterEvent,
+  kind: "week" | "day",
+  links: PostLinks
+): MessageBody => ({
+  content:
+    kind === "week"
+      ? `Comrades! ☭🌹 Reminder, **${event.title}** is happening in a week on ${discordTimestamp(event.startsAt, "F")}, please RSVP if you plan on attending!`
+      : `Comrades! ☭🌹 **${event.title}** is happening today at ${discordTimestamp(event.startsAt, "t")}! Don't forget to RSVP if you are going!`,
+  components: eventButtons(event, links),
+  allowed_mentions: { parse: [] },
+})
 
 const cancelledAnnouncementPayload = (event: ChapterEvent): MessageBody => ({
   content: "❌ **Cancelled**",
@@ -226,6 +245,7 @@ export {
   announcementPayload,
   cancelledAnnouncementPayload,
   DSA_RED,
+  reminderPayload,
   scheduledEventPayload,
   upcomingEventsPayload,
   type PostLinks,
