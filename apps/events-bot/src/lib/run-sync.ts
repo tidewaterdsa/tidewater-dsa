@@ -26,7 +26,11 @@ const SYNC_SETTINGS = [
 ] as const
 
 /** A locked sync, shared by the hourly cron and `/sync`. Never throws. */
-const runSync = async (env: SyncEnv, now: Date): Promise<SyncOutcome> => {
+const runSync = async (
+  env: SyncEnv,
+  now: Date,
+  timeLimitMs: number
+): Promise<SyncOutcome> => {
   const {
     EVENTS_DB: db,
     DISCORD_GUILD_ID: guildId,
@@ -43,7 +47,7 @@ const runSync = async (env: SyncEnv, now: Date): Promise<SyncOutcome> => {
     const release = await acquireSyncLock(db, now)
     if (!release) return { status: "busy" }
 
-    const budget = createBudget(SYNC_REQUEST_LIMIT)
+    const budget = createBudget(SYNC_REQUEST_LIMIT, timeLimitMs)
     try {
       const report = await syncEvents({
         db,

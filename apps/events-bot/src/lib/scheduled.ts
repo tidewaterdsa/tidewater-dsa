@@ -1,3 +1,4 @@
+import { CRON_TIME_LIMIT_MS } from "./budget"
 import { refreshCommands } from "./commands"
 import { pruneMembers } from "./rsvp-store"
 import { logSyncOutcome, runSync, type SyncEnv } from "./run-sync"
@@ -14,7 +15,7 @@ const runScheduledTasks = async (
   await refreshCommands(env)
 
   const now = new Date(scheduledTime)
-  logSyncOutcome("hourly", await runSync(env, now))
+  logSyncOutcome("hourly", await runSync(env, now, CRON_TIME_LIMIT_MS))
 
   if (env.EVENTS_DB) {
     await pruneMembers(env.EVENTS_DB, now).catch((err) => {

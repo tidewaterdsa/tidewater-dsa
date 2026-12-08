@@ -16,7 +16,7 @@ const memberFields = (eventsChannelId: string | null): APIEmbedField[] => [
   {
     name: "✋ RSVP",
     value:
-      "Press **RSVP** on an event's post, or type `/rsvp` and start typing the event's name. The first time, a short form asks for your name and an email or phone number. New emails join the chapter's email list. Tick **Remember me** and next time it's one click.",
+      "Press **RSVP** on an event's post, or type `/rsvp` and start typing the event's name. The first time, a short form asks for your name and email, and optionally your phone number. New emails join the chapter's email list. Tick **Remember me** and next time it's one click.",
   },
   {
     name: "📋 Your RSVPs",

@@ -1,9 +1,13 @@
 // Workers Free allows 50 outbound fetches per invocation; keep some slack.
 const SYNC_REQUEST_LIMIT = 45
+// Work left running after a reply is cut off 30 seconds later.
+const REPLY_TIME_LIMIT_MS = 20_000
+// Cron runs may take 15 minutes; a sync needs far less, even waiting out rate limits.
+const CRON_TIME_LIMIT_MS = 5 * 60_000
 
 class BudgetExhausted extends Error {
-  constructor() {
-    super("Out of outbound requests for this run")
+  constructor(message: string) {
+    super(message)
     this.name = "BudgetExhausted"
   }
 }
@@ -11,20 +15,39 @@ class BudgetExhausted extends Error {
 interface RequestBudget {
   /** Call before every fetch, retries included. */
   take: () => void
+  /** Whether waiting this long still ends inside the run's time limit. */
+  canWait: (ms: number) => boolean
   readonly used: number
 }
 
-const createBudget = (limit: number): RequestBudget => {
+const createBudget = (
+  limit: number,
+  timeLimitMs = REPLY_TIME_LIMIT_MS
+): RequestBudget => {
   let used = 0
+  const deadline = Date.now() + timeLimitMs
   return {
     take: () => {
-      if (used >= limit) throw new BudgetExhausted()
+      if (used >= limit) {
+        throw new BudgetExhausted("Out of outbound requests for this run")
+      }
+      if (Date.now() >= deadline) {
+        throw new BudgetExhausted("Out of time for this run")
+      }
       used += 1
     },
+    canWait: (ms) => Date.now() + ms < deadline,
     get used() {
       return used
     },
   }
 }
 
-export { BudgetExhausted, createBudget, SYNC_REQUEST_LIMIT, type RequestBudget }
+export {
+  BudgetExhausted,
+  createBudget,
+  CRON_TIME_LIMIT_MS,
+  REPLY_TIME_LIMIT_MS,
+  SYNC_REQUEST_LIMIT,
+  type RequestBudget,
+}

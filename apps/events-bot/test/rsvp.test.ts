@@ -63,6 +63,17 @@ describe("RSVP button", () => {
     expect(body.type).toBe(9)
     expect(body.data.custom_id).toBe(FORM)
     expect(body.data.components).toHaveLength(5)
+    // Discord itself blocks sending the form without these.
+    const required = body.data.components
+      .filter(
+        (label: { component: { required?: boolean } }) =>
+          label.component.required
+      )
+      .map(
+        (label: { component: { custom_id: string } }) =>
+          label.component.custom_id
+      )
+    expect(required).toEqual(["first_name", "last_name", "email"])
     const remember = body.data.components[4]
     expect(remember.component).toEqual({ type: 23, custom_id: "remember" })
   })
@@ -141,14 +152,20 @@ describe("RSVP form", () => {
     expect(apis.replyEdits[1].content).toContain("Reading group")
   })
 
-  it("asks for an email or a phone number when both are blank", async () => {
+  it("requires an email, even with a phone number", async () => {
     const { apis, send } = await withEvent()
 
     const body = await (
-      await send(formSubmission(FORM, { ...ROSA, email: "" }, false))
+      await send(
+        formSubmission(
+          FORM,
+          { ...ROSA, email: "", phone: "757-555-1234" },
+          false
+        )
+      )
     ).json()
 
-    expect(body.data.content).toContain("email or a phone number")
+    expect(body.data.content).toContain("needs your email address")
     expect(JSON.stringify(body.data.components)).toContain("Try again")
     expect(apis.attendancePosts).toHaveLength(0)
   })
@@ -204,6 +221,9 @@ describe("Cancel", () => {
       message.content?.includes("cancelled their RSVP")
     )
     expect(notice?.content).toContain(`<@${MEMBER}> (Rosa Parks)`)
+    expect(notice?.content).toContain(
+      "https://admin.actionnetwork.org/events/chapter-meeting/manage#tab_delivery"
+    )
     expect(apis.replyEdits.at(-1)?.content).toContain(
       "An organizer will take you off"
     )

@@ -9,6 +9,7 @@ import {
   type APITextInputComponent,
 } from "discord-api-types/v10"
 import type { MessageBody, UpcomingEvent } from "@/types"
+import { rsvpAdminUrl } from "./action-network"
 import { discordTimestamp, shortLocalDate } from "./time"
 
 // Discord's limits.
@@ -22,10 +23,10 @@ const RSVP_BUTTON = "rsvp"
 const CANCEL_BUTTON = "cancel-rsvp"
 const RSVP_FORM = "rsvp-form"
 
-type RsvpProblem = "no-contact" | "bad-email" | "bad-phone"
+type RsvpProblem = "no-email" | "bad-email" | "bad-phone"
 
 const PROBLEMS: Record<RsvpProblem, string> = {
-  "no-contact": "Action Network needs an email or a phone number to find you.",
+  "no-email": "Action Network needs your email address.",
   "bad-email": "That email address doesn't look right.",
   "bad-phone": "Phone numbers need 10 digits, like 757-555-1234.",
 }
@@ -106,13 +107,13 @@ const rsvpForm = (
     {
       type: ComponentType.Label,
       label: "Email",
-      description:
-        "Email or phone, at least one. New emails join the chapter's email list.",
-      component: textInput("email", false, 254, "you@example.com"),
+      description: "New emails join the chapter's email list.",
+      component: textInput("email", true, 254, "you@example.com"),
     },
     {
       type: ComponentType.Label,
       label: "Phone",
+      description: "Optional.",
       component: textInput("phone", false, 20, "757-555-1234"),
     },
     {
@@ -185,15 +186,21 @@ const nothingToCancel = (): MessageBody => ({
   allowed_mentions: noMentions,
 })
 
-/** Posted to the organizer log channel. Action Network can't remove RSVPs itself. */
+/** Posted to the organizer log channel. Action Network's API can't remove RSVPs. */
 const cancellationNotice = (
   userId: string,
   event: UpcomingEvent,
   name: string | null
-): MessageBody => ({
-  content: `🚫 <@${userId}>${name ? ` (${name})` : ""} cancelled their RSVP for **${event.title}** on ${discordTimestamp(event.startsAt, "F")}. To take them off in Action Network, open the event's RSVP report, tick their name and click **remove submissions**.${event.url ? `\nEvent page: ${event.url}` : ""}`,
-  allowed_mentions: noMentions,
-})
+): MessageBody => {
+  const adminUrl = event.url ? rsvpAdminUrl(event.url) : null
+  const where = adminUrl
+    ? `on [the event's RSVPs tab](${adminUrl}) in Action Network.`
+    : `on the RSVPs tab of the event's Manage page in Action Network.${event.url ? ` Event page: ${event.url}` : ""}`
+  return {
+    content: `🚫 <@${userId}>${name ? ` (${name})` : ""} cancelled their RSVP for **${event.title}** on ${discordTimestamp(event.startsAt, "F")}.\nTo take them off, tick their name and click **Remove Submissions** ${where}`,
+    allowed_mentions: noMentions,
+  }
+}
 
 const myRsvpsPayload = (
   events: UpcomingEvent[],

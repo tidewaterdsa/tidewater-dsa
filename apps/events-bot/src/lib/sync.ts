@@ -361,6 +361,8 @@ const syncEvents = async ({
   } catch (err) {
     if (!endsRunEarly(err)) throw err
     report.stoppedEarly = true
+    const reason = err instanceof Error ? err.message : "Unknown error"
+    console.warn("[events-bot] sync stopped early:", reason)
   }
 
   return report

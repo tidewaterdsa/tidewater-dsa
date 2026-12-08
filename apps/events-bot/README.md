@@ -101,7 +101,7 @@ The bot registers its commands itself whenever their definitions change, during 
 
 ## RSVPs
 
-Every announcement has an **RSVP** button, and `/rsvp` does the same from anywhere. The first time, a member gets a form: first and last name, email or phone (at least one), and a **Remember me** checkbox. With Remember me ticked, later RSVPs take one click.
+Every announcement has an **RSVP** button, and `/rsvp` does the same from anywhere. The first time, a member gets a form: first and last name, email, an optional phone number, and a **Remember me** checkbox. Discord's form enforces the required fields itself. With Remember me ticked, later RSVPs take one click.
 
 The RSVP goes straight to Action Network, the same as signing up on the event page:
 
@@ -111,7 +111,7 @@ The RSVP goes straight to Action Network, the same as signing up on the event pa
 
 **What the bot keeps.** No names, emails or phone numbers. For each RSVP, it keeps the Discord user, the event and Action Network's IDs for the person and the RSVP, and deletes them 30 days after the event. Remember me adds the Discord user's Action Network person ID, kept until `/forgetme` or a year without use. The person's details are looked up fresh from Action Network for each one-click RSVP.
 
-**Cancelling.** Action Network's API can't remove an RSVP. Cancel removes the bot's record and posts a notice in the private organizer channel (`ORGANIZER_LOG_CHANNEL_ID`) naming the member, so an organizer can remove them in Action Network: on the event's RSVP report, tick their name and click **remove submissions**. Without that channel set, the member is told to contact an organizer.
+**Cancelling.** Action Network's API can't remove an RSVP. Cancel removes the bot's record and posts a notice in the private organizer channel (`ORGANIZER_LOG_CHANNEL_ID`) naming the member, so an organizer can remove them in Action Network. The notice links to the RSVPs tab of the event's admin page (`admin.actionnetwork.org/events/<event>/manage`), where the organizer ticks the member's name and clicks **Remove Submissions**. Without that channel set, the member is told to contact an organizer.
 
 **Staging never sends RSVPs to Action Network.** Action Network has no test mode and RSVPs can't be deleted, so only the production Worker (`ENVIRONMENT` = `production`) sends them. Staging replies as if it worked and says it didn't send anything.
 

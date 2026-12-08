@@ -8,7 +8,7 @@ import {
   type APIInteraction,
   type APIInteractionResponse,
 } from "discord-api-types/v10"
-import { createBudget } from "./budget"
+import { createBudget, REPLY_TIME_LIMIT_MS } from "./budget"
 import { refreshCommands, syncSummary, type CommandsEnv } from "./commands"
 import { editOriginalResponse } from "./discord"
 import { loadUpcomingEvents } from "./events-store"
@@ -130,7 +130,7 @@ const syncAndReport = async (
 ): Promise<void> => {
   // Also picks up commands from a deploy without waiting for the hourly run.
   const commandsUpdated = await refreshCommands(env)
-  const outcome = await runSync(env, new Date())
+  const outcome = await runSync(env, new Date(), REPLY_TIME_LIMIT_MS)
   logSyncOutcome("/sync", outcome)
   const content = [
     syncSummary(outcome),

@@ -12,7 +12,7 @@ import { sleep } from "./time"
 const API_BASE = "https://discord.com/api/v10"
 // Discord rejects bot requests without this exact shape.
 const USER_AGENT = "DiscordBot (https://tidewaterdsa.org, 1)"
-const MAX_RETRY_WAIT_SECONDS = 5
+const MAX_ATTEMPTS = 4
 
 /** Passed to every call: the bot's token and this run's request budget. */
 interface DiscordContext {
@@ -48,12 +48,23 @@ const isNotFound = <E>(err: E): boolean =>
 const isRateLimited = <E>(err: E): boolean =>
   err instanceof DiscordApiError && err.status === 429
 
+// Interaction tokens are credentials for 15 minutes; keep them out of logs.
+const loggable = (path: string): string =>
+  path.replace(/^(\/webhooks\/[^/]+\/)[^/]+/, "$1…")
+
+/** Waits out a bucket this call just emptied, so the next call doesn't get a 429. */
+const paceAfter = async (ctx: DiscordContext, res: Response) => {
+  if (res.headers.get("X-RateLimit-Remaining") !== "0") return
+  const waitMs = Number(res.headers.get("X-RateLimit-Reset-After")) * 1000
+  if (waitMs > 0 && ctx.budget.canWait(waitMs)) await sleep(waitMs)
+}
+
 const discordFetch = async (
   ctx: DiscordContext,
   method: string,
   path: string,
   body?: object,
-  retried = false
+  attempt = 1
 ): Promise<Response> => {
   ctx.budget.take()
   const res = await fetch(`${API_BASE}${path}`, {
@@ -66,19 +77,28 @@ const discordFetch = async (
     },
     body: body ? JSON.stringify(body) : undefined,
   })
-  if (res.ok) return res
+  if (res.ok) {
+    await paceAfter(ctx, res)
+    return res
+  }
 
   const error = (await res.json().catch(() => ({}))) as DiscordErrorBody
-  // Retry a short rate limit once; a long one ends the run.
-  const wait = error.retry_after ?? Infinity
-  if (res.status === 429 && !retried && wait <= MAX_RETRY_WAIT_SECONDS) {
-    await sleep(wait * 1000)
-    return discordFetch(ctx, method, path, body, true)
+  if (res.status === 429) {
+    const scope = res.headers.get("X-RateLimit-Scope") ?? "unknown"
+    console.warn(
+      `[events-bot] Discord rate limit on ${method} ${loggable(path)}: retry after ${error.retry_after}s (${scope} scope)`
+    )
+    // Wait it out if the run has time; otherwise the run stops and resumes next time.
+    const waitMs = (error.retry_after ?? Infinity) * 1000
+    if (attempt < MAX_ATTEMPTS && ctx.budget.canWait(waitMs)) {
+      await sleep(waitMs)
+      return discordFetch(ctx, method, path, body, attempt + 1)
+    }
   }
   throw new DiscordApiError(
     res.status,
     error.code ?? null,
-    `Discord ${method} ${path} failed with ${res.status}: ${error.message ?? res.statusText}`
+    `Discord ${method} ${loggable(path)} failed with ${res.status}: ${error.message ?? res.statusText}`
   )
 }
 

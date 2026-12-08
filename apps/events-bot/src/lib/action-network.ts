@@ -12,6 +12,7 @@ import { localDate, parseActionNetworkTime, sleep } from "./time"
 const API_ORIGIN = "https://actionnetwork.org/"
 const EVENTS_URL = "https://actionnetwork.org/api/v2/events"
 const PEOPLE_URL = "https://actionnetwork.org/api/v2/people"
+const EVENT_PAGE = /^https:\/\/actionnetwork\.org\/events\/([^/?#]+)/
 const ID_PREFIX = "action_network:"
 const DAY_MS = 86_400_000
 // Action Network allows 4 calls a second.
@@ -192,10 +193,22 @@ const fetchPerson = async (
   }
 }
 
+/**
+ * The RSVPs tab of an event's admin page, where organizers remove RSVPs.
+ * Null if the page isn't a regular Action Network event page.
+ */
+const rsvpAdminUrl = (eventPageUrl: string): string | null => {
+  const slug = eventPageUrl.match(EVENT_PAGE)?.[1]
+  return slug
+    ? `https://admin.actionnetwork.org/events/${slug}/manage#tab_delivery`
+    : null
+}
+
 export {
   fetchActionNetworkEvents,
   fetchPerson,
   recordAttendance,
+  rsvpAdminUrl,
   toChapterEvent,
   type ActionNetworkContext,
   type EventsPage,

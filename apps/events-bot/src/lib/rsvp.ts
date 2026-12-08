@@ -156,8 +156,9 @@ const checkDetails = (
   const rawPhone = fields.text.get("phone") || null
   const phone = rawPhone ? normalizePhone(rawPhone) : null
 
-  if (!email && !rawPhone) return { problem: "no-contact" }
-  if (email && !EMAIL.test(email)) return { problem: "bad-email" }
+  // The form requires it too; this catches anything that skips the form.
+  if (!email) return { problem: "no-email" }
+  if (!EMAIL.test(email)) return { problem: "bad-email" }
   if (rawPhone && !phone) return { problem: "bad-phone" }
 
   return {

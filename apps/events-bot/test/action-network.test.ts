@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
 import {
   fetchActionNetworkEvents,
+  rsvpAdminUrl,
   toChapterEvent,
   type EventsPage,
 } from "@/lib/action-network"
@@ -148,5 +149,31 @@ describe("fetchActionNetworkEvents", () => {
         since: SINCE,
       })
     ).rejects.toThrow("500")
+  })
+})
+
+describe("rsvpAdminUrl", () => {
+  it("points organizers to the RSVPs tab of the event's admin page", () => {
+    expect(
+      rsvpAdminUrl("https://actionnetwork.org/events/southside-weekly-social-4")
+    ).toBe(
+      "https://admin.actionnetwork.org/events/southside-weekly-social-4/manage#tab_delivery"
+    )
+    expect(
+      rsvpAdminUrl(
+        "https://actionnetwork.org/events/chapter-meeting?source=discord"
+      )
+    ).toBe(
+      "https://admin.actionnetwork.org/events/chapter-meeting/manage#tab_delivery"
+    )
+  })
+
+  it("gives up on pages that aren't Action Network events", () => {
+    expect(
+      rsvpAdminUrl("https://example.org/events/chapter-meeting")
+    ).toBeNull()
+    expect(
+      rsvpAdminUrl("https://actionnetwork.org/petitions/save-the-bay")
+    ).toBeNull()
   })
 })
