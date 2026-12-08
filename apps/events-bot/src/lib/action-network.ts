@@ -1,13 +1,17 @@
 import type {
+  ActionNetworkAttendance,
   ActionNetworkEvent,
   ActionNetworkLocation,
+  ActionNetworkPerson,
   ChapterEvent,
+  RsvpDetails,
 } from "@/types"
 import type { RequestBudget } from "./budget"
 import { localDate, parseActionNetworkTime, sleep } from "./time"
 
-const EVENTS_URL = "https://actionnetwork.org/api/v2/events"
 const API_ORIGIN = "https://actionnetwork.org/"
+const EVENTS_URL = "https://actionnetwork.org/api/v2/events"
+const PEOPLE_URL = "https://actionnetwork.org/api/v2/people"
 const ID_PREFIX = "action_network:"
 const DAY_MS = 86_400_000
 // Action Network allows 4 calls a second.
@@ -18,11 +22,50 @@ interface EventsPage {
   _links?: { next?: { href?: string } }
 }
 
-interface FetchOptions {
+/** Passed to every call: the chapter's key and this run's request budget. */
+interface ActionNetworkContext {
   apiKey: string
   budget: RequestBudget
+}
+
+interface FetchOptions extends ActionNetworkContext {
   /** Skip events that started before this. */
   since: Date
+}
+
+interface RecordedAttendance {
+  personId: string
+  attendanceId: string | null
+}
+
+const idFrom = (identifiers?: string[]): string | null =>
+  identifiers
+    ?.find((identifier) => identifier.startsWith(ID_PREFIX))
+    ?.slice(ID_PREFIX.length) ?? null
+
+const actionNetworkFetch = async (
+  { apiKey, budget }: ActionNetworkContext,
+  url: string,
+  init: RequestInit = {}
+): Promise<Response> => {
+  // The key only ever goes back to Action Network.
+  if (!url.startsWith(API_ORIGIN)) {
+    throw new Error(`Refusing to send the Action Network key to ${url}`)
+  }
+
+  budget.take()
+  const res = await fetch(url, {
+    ...init,
+    headers: {
+      "OSDI-API-Token": apiKey,
+      ...(init.body ? { "Content-Type": "application/json" } : {}),
+    },
+  })
+  if (!res.ok) {
+    const body = await res.text().catch(() => "")
+    throw new Error(`Action Network API ${res.status}: ${body.slice(0, 400)}`)
+  }
+  return res
 }
 
 const describeLocation = (location?: ActionNetworkLocation): string | null => {
@@ -38,9 +81,7 @@ const describeLocation = (location?: ActionNetworkLocation): string | null => {
 
 /** Null for anything the bot can't schedule: no ID, title or start time. */
 const toChapterEvent = (event: ActionNetworkEvent): ChapterEvent | null => {
-  const id = event.identifiers
-    ?.find((identifier) => identifier.startsWith(ID_PREFIX))
-    ?.slice(ID_PREFIX.length)
+  const id = idFrom(event.identifiers)
   const title = event.title?.trim()
   const startsAt = event.start_date
     ? parseActionNetworkTime(event.start_date)
@@ -73,28 +114,17 @@ const firstPageUrl = (since: Date): string => {
  * partial list would look like deleted events.
  */
 const fetchActionNetworkEvents = async ({
-  apiKey,
-  budget,
   since,
+  ...ctx
 }: FetchOptions): Promise<ChapterEvent[]> => {
   const events: ChapterEvent[] = []
   let url: string | undefined = firstPageUrl(since)
 
   for (let page = 0; url; page += 1) {
-    // The key only ever goes back to Action Network.
-    if (!url.startsWith(API_ORIGIN)) {
-      throw new Error(`Refusing to follow a pagination link to ${url}`)
-    }
     if (page > 0) await sleep(PAGE_DELAY_MS)
-
-    budget.take()
-    const res = await fetch(url, { headers: { "OSDI-API-Token": apiKey } })
-    if (!res.ok) {
-      const body = await res.text().catch(() => "")
-      throw new Error(`Action Network API ${res.status}: ${body.slice(0, 400)}`)
-    }
-
-    const data = (await res.json()) as EventsPage
+    const data = (await (
+      await actionNetworkFetch(ctx, url)
+    ).json()) as EventsPage
     for (const event of data._embedded?.["osdi:events"] ?? []) {
       const parsed = toChapterEvent(event)
       if (parsed) events.push(parsed)
@@ -105,4 +135,68 @@ const fetchActionNetworkEvents = async ({
   return events
 }
 
-export { fetchActionNetworkEvents, toChapterEvent, type EventsPage }
+/**
+ * RSVPs someone to an event. Action Network matches existing people by email
+ * or phone, and sends the event's confirmation email if it has one.
+ */
+const recordAttendance = async (
+  ctx: ActionNetworkContext,
+  eventId: string,
+  details: RsvpDetails
+): Promise<RecordedAttendance> => {
+  const person = {
+    given_name: details.firstName,
+    family_name: details.lastName,
+    ...(details.email ? { email_addresses: [{ address: details.email }] } : {}),
+    // No status, so new numbers aren't signed up for texts.
+    ...(details.phone ? { phone_numbers: [{ number: details.phone }] } : {}),
+  }
+  const res = await actionNetworkFetch(
+    ctx,
+    `${EVENTS_URL}/${encodeURIComponent(eventId)}/attendances`,
+    {
+      method: "POST",
+      body: JSON.stringify({
+        person,
+        triggers: { autoresponse: { enabled: true } },
+      }),
+    }
+  )
+
+  const attendance = (await res.json()) as ActionNetworkAttendance
+  const personId = attendance["action_network:person_id"]
+  if (!personId) throw new Error("Action Network didn't return a person ID")
+  return { personId, attendanceId: idFrom(attendance.identifiers) }
+}
+
+const primary = <T extends { primary?: boolean }>(
+  contacts?: T[]
+): T | undefined =>
+  contacts?.find((contact) => contact.primary) ?? contacts?.[0]
+
+/** A remembered member's details, looked up fresh for each RSVP. */
+const fetchPerson = async (
+  ctx: ActionNetworkContext,
+  personId: string
+): Promise<RsvpDetails> => {
+  const res = await actionNetworkFetch(
+    ctx,
+    `${PEOPLE_URL}/${encodeURIComponent(personId)}`
+  )
+  const person = (await res.json()) as ActionNetworkPerson
+  return {
+    firstName: person.given_name ?? "",
+    lastName: person.family_name ?? "",
+    email: primary(person.email_addresses)?.address ?? null,
+    phone: primary(person.phone_numbers)?.number ?? null,
+  }
+}
+
+export {
+  fetchActionNetworkEvents,
+  fetchPerson,
+  recordAttendance,
+  toChapterEvent,
+  type ActionNetworkContext,
+  type EventsPage,
+}

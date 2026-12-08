@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest"
 import type { ChapterEvent } from "@/types"
-import { announcementPayload, scheduledEventPayload } from "@/lib/payloads"
+import { COMMANDS } from "@/lib/commands"
+import {
+  announcementPayload,
+  scheduledEventPayload,
+  upcomingEventsPayload,
+} from "@/lib/payloads"
 import { isPostingHour } from "@/lib/time"
 
 const links = {
@@ -56,6 +61,13 @@ describe("scheduledEventPayload", () => {
 })
 
 describe("announcementPayload", () => {
+  it("leads with an RSVP button for the event", () => {
+    const [row] = announcementPayload(anEvent(), links).components ?? []
+    expect(JSON.stringify(row)).toMatch(
+      /^\{"type":1,"components":\[\{[^}]*"custom_id":"rsvp:an-1"/
+    )
+  })
+
   it("never lets an event title ping anyone", () => {
     const payload = announcementPayload(
       anEvent({ title: "@everyone come out" }),
@@ -70,6 +82,34 @@ describe("announcementPayload", () => {
     )
     expect(urls.length).toBeGreaterThan(0)
     for (const url of urls) expect(url.length).toBeLessThanOrEqual(512)
+  })
+})
+
+describe("command hints", () => {
+  it("only point members to commands that exist", () => {
+    const listed = upcomingEventsPayload(
+      [
+        {
+          id: "an-1",
+          title: "Chapter meeting",
+          url: null,
+          startsAt: new Date("2026-12-10T00:00:00Z"),
+          messageId: null,
+        },
+      ],
+      "guild-1",
+      "channel-1"
+    )
+    const hints = [announcementPayload(anEvent(), links), listed].map(
+      (payload) => payload.embeds?.[0].footer?.text ?? ""
+    )
+    const named = hints.flatMap((hint) => hint.match(/\/[\w-]+/g) ?? [])
+    const registered = COMMANDS.map((command) => `/${command.name}`)
+
+    expect(named).toEqual(
+      expect.arrayContaining(["/events-help", "/myrsvps", "/rsvp"])
+    )
+    for (const name of named) expect(registered).toContain(name)
   })
 })
 

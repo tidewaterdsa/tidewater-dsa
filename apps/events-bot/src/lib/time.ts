@@ -14,6 +14,10 @@ const parseActionNetworkTime = (value: string): Date | null => {
 const endOrDefault = (startsAt: Date, endsAt: Date | null): Date =>
   endsAt ?? new Date(startsAt.getTime() + DEFAULT_DURATION_MS)
 
+/** "Thu Dec 10" in New York, for the `/rsvp` picker, which can't use Discord timestamps. */
+const shortLocalDate = (date: Date): string =>
+  formatInTimeZone(date, TIME_ZONE, "EEE MMM d")
+
 /** YYYY-MM-DD in New York. */
 const localDate = (date: Date): string =>
   formatInTimeZone(date, TIME_ZONE, "yyyy-MM-dd")
@@ -36,6 +40,7 @@ export {
   isPostingHour,
   localDate,
   parseActionNetworkTime,
+  shortLocalDate,
   sleep,
   TIME_ZONE,
 }

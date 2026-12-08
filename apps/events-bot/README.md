@@ -1,6 +1,6 @@
 # Events bot
 
-Posts Tidewater DSA's Action Network events to the chapter Discord and keeps them in step, with `/events` and `/sync` slash commands. Runs on Cloudflare Workers, with no server and no always-on connection to Discord: an hourly schedule for the sync, and Discord calls the Worker when someone uses a command.
+Posts Tidewater DSA's Action Network events to the chapter Discord and keeps them in step, and lets members RSVP from Discord. Runs on Cloudflare Workers, with no server and no always-on connection to Discord: an hourly schedule for the sync, and Discord calls the Worker when someone uses a command.
 
 ## Tech stack
 
@@ -80,16 +80,40 @@ Action Network sends local time with a `Z` on the end. The bot reads it as New Y
 
 ## Commands
 
-| Command   | Who                             | Does                                                                  |
-| --------- | ------------------------------- | --------------------------------------------------------------------- |
-| `/events` | Everyone                        | Lists the next 10 events, visible only to whoever asked               |
-| `/sync`   | Admins, and anyone they appoint | Syncs with Action Network now and replies privately with what changed |
+| Command        | Who                             | Does                                                                            |
+| -------------- | ------------------------------- | ------------------------------------------------------------------------------- |
+| `/events`      | Everyone                        | Lists the next 10 events, visible only to whoever asked                         |
+| `/events-help` | Everyone                        | Explains the bot privately; organizers who can run `/sync` also get its section |
+| `/rsvp`        | Everyone                        | RSVPs to an event, picked by typing its name                                    |
+| `/myrsvps`     | Everyone                        | Lists the member's upcoming RSVPs, with a Cancel button for each                |
+| `/forgetme`    | Everyone                        | Turns off one-click RSVP and drops everything the bot keeps about the member    |
+| `/sync`        | Admins, and anyone they appoint | Syncs with Action Network now and replies privately with what changed           |
+
+**Finding them.** Typing `/` in Discord lists every command a member can use, with its description. `/sync` stays hidden from anyone who can't run it. The footer on each announcement points to `/events-help` and `/myrsvps`, the footer on `/events` to `/rsvp`, and the RSVP confirmation to `/myrsvps`.
+
+**`/events-help`** walks through seeing events, RSVPing, `/myrsvps`, calendars and privacy. The "For organizers" section (`/sync`, Action Network as the source of truth, the cancellation channel) shows only to members who can run `/sync`: admins, plus whoever an admin allowed under Integrations, read from Discord's command permissions. Admins also see how to appoint organizers. Channel limits on `/sync` are ignored there, and if Discord won't say who has access, the section is left out. Discord itself still decides who can run `/sync`.
 
 `/sync` replaces the old bot's `!sync` and `!refresh`. Since a sync never duplicates anything, there's nothing to wipe and redo.
 
 **Appointing organizers.** `/sync` starts out admin-only. To let others use it, a server admin goes to Server Settings → Integrations → the bot → `/sync`, and adds a role (such as an organizer role) or individual members. Nobody else needs admin rights.
 
 The bot registers its commands itself during the hourly run, whenever their definitions change, so a deploy that changes them shows up in Discord within the hour.
+
+## RSVPs
+
+Every announcement has an **RSVP** button, and `/rsvp` does the same from anywhere. The first time, a member gets a form: first and last name, email or phone (at least one), and a **Remember me** checkbox. With Remember me ticked, later RSVPs take one click.
+
+The RSVP goes straight to Action Network, the same as signing up on the event page:
+
+- Action Network sends the event's confirmation email, if the event has one turned on.
+- **New email addresses join the chapter's email list.** Action Network's API has no way to RSVP someone without that, so the form says so.
+- Phone numbers aren't signed up for texts.
+
+**What the bot keeps.** No names, emails or phone numbers. For each RSVP, it keeps the Discord user, the event and Action Network's IDs for the person and the RSVP, and deletes them 30 days after the event. Remember me adds the Discord user's Action Network person ID, kept until `/forgetme` or a year without use. The person's details are looked up fresh from Action Network for each one-click RSVP.
+
+**Cancelling.** Action Network's API can't remove an RSVP. Cancel removes the bot's record and posts a notice in the private organizer channel (`ORGANIZER_LOG_CHANNEL_ID`) naming the member, so an organizer can remove them in Action Network: on the event's RSVP report, tick their name and click **remove submissions**. Without that channel set, the member is told to contact an organizer.
+
+**Staging never sends RSVPs to Action Network.** Action Network has no test mode and RSVPs can't be deleted, so only the production Worker (`ENVIRONMENT` = `production`) sends them. Staging replies as if it worked and says it didn't send anything.
 
 ## Discord setup
 
@@ -107,7 +131,7 @@ Each environment has its own Discord application, owned by a [developer team](ht
 
    That grants View Channels, Send Messages, Embed Links, Create Events and Manage Events. Manage Events lets it take over and clean up the old bot's events.
 
-6. With Developer Mode on (User Settings → Advanced), right-click the server and the events channel to copy their IDs into `DISCORD_GUILD_ID` and `EVENTS_CHANNEL_ID`.
+6. With Developer Mode on (User Settings → Advanced), right-click the server and the events channel to copy their IDs into `DISCORD_GUILD_ID` and `EVENTS_CHANNEL_ID`. Do the same for a private organizer channel into `ORGANIZER_LOG_CHANNEL_ID`, for cancellation notices.
 
 7. Once that environment's Worker is deployed, set **Interactions Endpoint URL** on General Information to `https://events-bot.tidewaterdsa.org/interactions` (production) or `https://events-bot-staging.tidewaterdsa.org/interactions` (staging). Discord checks the address when you save, so it fails until the Worker is up.
 

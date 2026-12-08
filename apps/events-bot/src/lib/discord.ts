@@ -1,7 +1,9 @@
 import type {
+  CommandAccess,
   CommandsBody,
   GuildEvent,
   MessageBody,
+  RegisteredCommand,
   ScheduledEventBody,
 } from "@/types"
 import type { RequestBudget } from "./budget"
@@ -161,19 +163,30 @@ const deleteMessage = async (
 }
 
 /** Replaces the server's commands; unchanged ones keep their permissions. */
-const putGuildCommands = async (
+const putGuildCommands = (
   ctx: DiscordContext,
   applicationId: string,
   guildId: string,
   body: CommandsBody
-): Promise<void> => {
-  await discordFetch(
+) =>
+  discordJson<RegisteredCommand[]>(
     ctx,
     "PUT",
     `/applications/${applicationId}/guilds/${guildId}/commands`,
     body
   )
-}
+
+// Only commands an admin has changed under Integrations are listed.
+const getCommandAccess = (
+  ctx: DiscordContext,
+  applicationId: string,
+  guildId: string
+) =>
+  discordJson<CommandAccess[]>(
+    ctx,
+    "GET",
+    `/applications/${applicationId}/guilds/${guildId}/commands/permissions`
+  )
 
 /** Fills in a deferred interaction reply. The interaction token lasts 15 minutes. */
 const editOriginalResponse = async (
@@ -199,6 +212,7 @@ export {
   editMessage,
   editOriginalResponse,
   editScheduledEvent,
+  getCommandAccess,
   isNotFound,
   isRateLimited,
   listScheduledEvents,

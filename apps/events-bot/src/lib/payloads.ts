@@ -12,6 +12,7 @@ import type {
   ScheduledEventBody,
   UpcomingEvent,
 } from "@/types"
+import { rsvpButton } from "./rsvp-payloads"
 import { discordTimestamp, endOrDefault } from "./time"
 
 const DSA_RED = 0xec1f27
@@ -24,6 +25,11 @@ const MAX_EMBED_TITLE = 256
 const MAX_FIELD_VALUE = 1024
 const MAX_BUTTON_URL = 512
 const MAX_LIST_TITLE = 100
+// Embed footers don't render markdown, so plain slashes.
+const ANNOUNCEMENT_HINT =
+  "Type /events-help to see everything the bot does, or /myrsvps for your RSVPs"
+const EVENTS_LIST_HINT =
+  "RSVP with the button on each announcement, or with /rsvp"
 
 /** Where an event's Discord event and announcement live, once they exist. */
 interface PostLinks {
@@ -133,6 +139,7 @@ const announcementPayload = (
   const calendarUrl = googleCalendarUrl(event)
   const eventUrl = discordEventUrl(links)
   const buttons = [
+    rsvpButton(event.id),
     event.url && event.url.length <= MAX_BUTTON_URL
       ? linkButton("Event page", event.url)
       : null,
@@ -148,6 +155,7 @@ const announcementPayload = (
         url: event.url ?? undefined,
         color: DSA_RED,
         fields,
+        footer: { text: ANNOUNCEMENT_HINT },
       },
     ],
     components:
@@ -207,6 +215,7 @@ const upcomingEventsPayload = (
         title: "Upcoming events",
         color: DSA_RED,
         description: lines.join("\n\n"),
+        footer: { text: EVENTS_LIST_HINT },
       },
     ],
     allowed_mentions: { parse: [] },
@@ -216,6 +225,7 @@ const upcomingEventsPayload = (
 export {
   announcementPayload,
   cancelledAnnouncementPayload,
+  DSA_RED,
   scheduledEventPayload,
   upcomingEventsPayload,
   type PostLinks,

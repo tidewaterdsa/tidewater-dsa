@@ -1,6 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
-import { setState } from "@/lib/bot-state"
-import { registerCommands, syncSummary } from "@/lib/commands"
+import { getState, setState } from "@/lib/bot-state"
+import {
+  registerCommands,
+  SYNC_COMMAND_ID_KEY,
+  syncSummary,
+} from "@/lib/commands"
 import type { Db } from "@/lib/db"
 import type { SyncReport } from "@/lib/sync"
 import { createFakeApis } from "./support/fake-apis"
@@ -43,6 +47,15 @@ describe("registerCommands", () => {
     await setState(db, "commands_fingerprint", "older-definitions")
     expect(await registerCommands(envFor(db))).toBe("registered")
     expect(apis.commandPuts).toHaveLength(2)
+  })
+
+  it("remembers /sync's ID, which admins' access settings are keyed by", async () => {
+    const apis = createFakeApis([])
+    vi.stubGlobal("fetch", apis.fetch)
+    const db = createTestDb()
+
+    await registerCommands(envFor(db))
+    expect(await getState(db, SYNC_COMMAND_ID_KEY)).toBe("command-sync")
   })
 
   it("keeps /sync to admins until they grant it, and /events open", async () => {

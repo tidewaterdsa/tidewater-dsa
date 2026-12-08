@@ -22,3 +22,23 @@ export interface ActionNetworkEvent {
   "action_network:hidden"?: boolean
   location?: ActionNetworkLocation
 }
+
+/** What the record attendance helper sends back. */
+export interface ActionNetworkAttendance {
+  identifiers?: string[]
+  "action_network:person_id"?: string
+}
+
+export interface ActionNetworkContact {
+  primary?: boolean
+  address?: string
+  number?: string
+}
+
+/** A person record, from GET /people/:id. */
+export interface ActionNetworkPerson {
+  given_name?: string
+  family_name?: string
+  email_addresses?: ActionNetworkContact[]
+  phone_numbers?: ActionNetworkContact[]
+}

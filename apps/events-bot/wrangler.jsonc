@@ -24,6 +24,7 @@
     "DISCORD_PUBLIC_KEY": "",
     "DISCORD_GUILD_ID": "",
     "EVENTS_CHANNEL_ID": "",
+    "ORGANIZER_LOG_CHANNEL_ID": "",
   },
   "d1_databases": [
     {
@@ -52,6 +53,7 @@
         "DISCORD_PUBLIC_KEY": "3c8f17909030be9fab17907d10d790b59051473e4ca9cc1d9afd458bd3b6bec0",
         "DISCORD_GUILD_ID": "1524576997932666931",
         "EVENTS_CHANNEL_ID": "1579878305530781898",
+        "ORGANIZER_LOG_CHANNEL_ID": "",
       },
       "d1_databases": [
         {

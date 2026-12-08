@@ -1,4 +1,7 @@
-import { ApplicationCommandType } from "discord-api-types/v10"
+import {
+  ApplicationCommandOptionType,
+  ApplicationCommandType,
+} from "discord-api-types/v10"
 import type { CommandsBody } from "@/types"
 import { getState, setState } from "./bot-state"
 import { createBudget } from "./budget"
@@ -8,12 +11,44 @@ import { fingerprint } from "./fingerprint"
 import type { SyncOutcome } from "./run-sync"
 
 const COMMANDS_STATE_KEY = "commands_fingerprint"
+// Admins' choices of who can use /sync are keyed by its ID.
+const SYNC_COMMAND_ID_KEY = "sync_command_id"
 
 const COMMANDS: CommandsBody = [
   {
     type: ApplicationCommandType.ChatInput,
     name: "events",
     description: "List upcoming chapter events",
+  },
+  {
+    type: ApplicationCommandType.ChatInput,
+    name: "events-help",
+    description: "How to use the events bot",
+  },
+  {
+    type: ApplicationCommandType.ChatInput,
+    name: "rsvp",
+    description: "RSVP to an upcoming event",
+    options: [
+      {
+        type: ApplicationCommandOptionType.String,
+        name: "event",
+        description: "Start typing the event's name",
+        required: true,
+        autocomplete: true,
+      },
+    ],
+  },
+  {
+    type: ApplicationCommandType.ChatInput,
+    name: "myrsvps",
+    description: "See and cancel your RSVPs",
+  },
+  {
+    type: ApplicationCommandType.ChatInput,
+    name: "forgetme",
+    description:
+      "Turn off one-click RSVP and clear what the bot keeps about you",
   },
   {
     type: ApplicationCommandType.ChatInput,
@@ -50,7 +85,14 @@ const registerCommands = async (env: CommandsEnv): Promise<RegisterResult> => {
   if ((await getState(db, COMMANDS_STATE_KEY)) === print) return "unchanged"
 
   const ctx = { token, budget: createBudget(2) }
-  await putGuildCommands(ctx, applicationId, guildId, COMMANDS)
+  const registered = await putGuildCommands(
+    ctx,
+    applicationId,
+    guildId,
+    COMMANDS
+  )
+  const sync = registered.find((command) => command.name === "sync")
+  if (sync) await setState(db, SYNC_COMMAND_ID_KEY, sync.id)
   await setState(db, COMMANDS_STATE_KEY, print)
   return "registered"
 }
@@ -93,4 +135,4 @@ const syncSummary = (outcome: SyncOutcome): string => {
   return lines.join("\n")
 }
 
-export { COMMANDS, registerCommands, syncSummary }
+export { COMMANDS, registerCommands, SYNC_COMMAND_ID_KEY, syncSummary }

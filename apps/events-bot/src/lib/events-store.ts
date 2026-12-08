@@ -27,22 +27,32 @@ const loadEvents = async (db: Db): Promise<Map<string, StoredEvent>> => {
   return new Map(results.map((row) => [row.an_id, row]))
 }
 
-/** Listed events that haven't started yet, soonest first. */
+const loadEvent = (db: Db, anId: string) =>
+  db
+    .prepare("SELECT * FROM events WHERE an_id = ?")
+    .bind(anId)
+    .first<StoredEvent>()
+
+/** Listed events that haven't started, soonest first. `search` matches titles. */
 const loadUpcomingEvents = async (
   db: Db,
   now: Date,
-  limit: number
+  limit: number,
+  search = ""
 ): Promise<UpcomingEvent[]> => {
   const { results } = await db
     .prepare(
-      `SELECT title, url, starts_at, message_id FROM events
-       WHERE state = 'listed' AND starts_at > ?
+      `SELECT an_id, title, url, starts_at, message_id FROM events
+       WHERE state = 'listed' AND starts_at > ? AND title LIKE ?
        ORDER BY starts_at LIMIT ?`
     )
-    .bind(now.toISOString(), limit)
-    .all<Pick<StoredEvent, "title" | "url" | "starts_at" | "message_id">>()
+    .bind(now.toISOString(), `%${search}%`, limit)
+    .all<
+      Pick<StoredEvent, "an_id" | "title" | "url" | "starts_at" | "message_id">
+    >()
 
   return results.map((row) => ({
+    id: row.an_id,
     title: row.title,
     url: row.url,
     startsAt: new Date(row.starts_at),
@@ -87,16 +97,27 @@ const saveEvent = (db: Db, row: StoredEvent) =>
     )
     .run()
 
-/** Discord archives finished events itself; this just stops the table growing. */
-const pruneEvents = (db: Db, now: Date) => {
-  const cutoff = new Date(now.getTime() - PRUNE_AFTER_DAYS * 86_400_000)
-  return db
+/** Discord archives finished events itself; this stops the tables growing. */
+const pruneEvents = async (db: Db, now: Date): Promise<void> => {
+  const cutoff = new Date(
+    now.getTime() - PRUNE_AFTER_DAYS * 86_400_000
+  ).toISOString()
+  await db
+    .prepare(
+      `DELETE FROM rsvps WHERE an_event_id IN (
+         SELECT an_id FROM events WHERE COALESCE(ends_at, starts_at) < ?
+       )`
+    )
+    .bind(cutoff)
+    .run()
+  await db
     .prepare("DELETE FROM events WHERE COALESCE(ends_at, starts_at) < ?")
-    .bind(cutoff.toISOString())
+    .bind(cutoff)
     .run()
 }
 
 export {
+  loadEvent,
   loadEvents,
   loadUpcomingEvents,
   pruneEvents,

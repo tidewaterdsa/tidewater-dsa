@@ -1,11 +1,12 @@
 import { registerCommands } from "./commands"
+import { pruneMembers } from "./rsvp-store"
 import { logSyncOutcome, runSync, type SyncEnv } from "./run-sync"
 
 interface ScheduledEnv extends SyncEnv {
   DISCORD_APPLICATION_ID?: string
 }
 
-/** Hourly cron. The sync runs even if command registration fails. */
+/** Hourly cron. Each step runs even if an earlier one fails. */
 const runScheduledTasks = async (
   env: ScheduledEnv,
   scheduledTime: number
@@ -19,7 +20,15 @@ const runScheduledTasks = async (
     console.error("[events-bot] command registration failed:", reason)
   }
 
-  logSyncOutcome("hourly", await runSync(env, new Date(scheduledTime)))
+  const now = new Date(scheduledTime)
+  logSyncOutcome("hourly", await runSync(env, now))
+
+  if (env.EVENTS_DB) {
+    await pruneMembers(env.EVENTS_DB, now).catch((err) => {
+      const reason = err instanceof Error ? err.message : "Unknown error"
+      console.error("[events-bot] pruning members failed:", reason)
+    })
+  }
 }
 
 export { runScheduledTasks, type ScheduledEnv }

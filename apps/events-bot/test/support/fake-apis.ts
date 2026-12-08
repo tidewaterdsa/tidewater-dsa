@@ -1,6 +1,8 @@
 import type { EventsPage } from "@/lib/action-network"
 import type {
   ActionNetworkEvent,
+  ActionNetworkPerson,
+  CommandAccess,
   CommandsBody,
   GuildEvent,
   MessageBody,
@@ -11,6 +13,17 @@ interface FakeScheduledEvent {
   guildEvent: GuildEvent
   /** Last body the bot sent; unset for events that were already there. */
   body?: ScheduledEventBody
+}
+
+interface AttendancePost {
+  eventId: string
+  body: {
+    person: ActionNetworkPerson & {
+      email_addresses?: { address: string }[]
+      phone_numbers?: { number: string }[]
+    }
+    triggers?: { autoresponse?: { enabled?: boolean } }
+  }
 }
 
 interface ExistingEvent {
@@ -38,6 +51,8 @@ const createFakeApis = (initialEvents: ActionNetworkEvent[]) => {
   let nextId = 1
   let actionNetworkEvents = initialEvents
   let actionNetworkStatus = 200
+  let commandAccess: CommandAccess[] = []
+  let commandAccessStatus = 200
   const events = new Map<string, FakeScheduledEvent>()
   const messages = new Map<string, MessageBody>()
   /** "METHOD /path" for every request, in order. */
@@ -46,6 +61,10 @@ const createFakeApis = (initialEvents: ActionNetworkEvent[]) => {
   const commandPuts: CommandsBody[] = []
   /** Edits to deferred interaction replies. */
   const replyEdits: MessageBody[] = []
+  /** RSVPs sent to Action Network. */
+  const attendancePosts: AttendancePost[] = []
+  /** Action Network people, by ID. RSVPs add to it. */
+  const people = new Map<string, ActionNetworkPerson>()
 
   const newId = () => String(nextId++)
 
@@ -113,6 +132,30 @@ const createFakeApis = (initialEvents: ActionNetworkEvent[]) => {
       if (actionNetworkStatus !== 200) {
         return new Response("unavailable", { status: actionNetworkStatus })
       }
+
+      const attendance = url.pathname.match(/\/events\/([^/]+)\/attendances$/)
+      if (attendance && method === "POST") {
+        const post: AttendancePost = {
+          eventId: attendance[1],
+          body: JSON.parse(body) as AttendancePost["body"],
+        }
+        attendancePosts.push(post)
+        const { person } = post.body
+        // Matches people by email or phone, like Action Network does.
+        const personId = `person-${person.email_addresses?.[0]?.address ?? person.phone_numbers?.[0]?.number}`
+        people.set(personId, person)
+        return Response.json({
+          identifiers: [`action_network:attendance-${attendancePosts.length}`],
+          "action_network:person_id": personId,
+        })
+      }
+
+      const personRoute = url.pathname.match(/\/people\/([^/]+)$/)
+      if (personRoute) {
+        const person = people.get(decodeURIComponent(personRoute[1]))
+        return person ? Response.json(person) : notFound()
+      }
+
       const page: EventsPage = {
         _embedded: { "osdi:events": actionNetworkEvents },
       }
@@ -120,8 +163,20 @@ const createFakeApis = (initialEvents: ActionNetworkEvent[]) => {
     }
 
     if (/\/applications\/[^/]+\/guilds\/[^/]+\/commands$/.test(url.pathname)) {
-      commandPuts.push(JSON.parse(body) as CommandsBody)
-      return Response.json([])
+      const commands = JSON.parse(body) as CommandsBody
+      commandPuts.push(commands)
+      // Discord keeps a command's ID across overwrites; derive it from the name.
+      return Response.json(
+        commands.map(({ name }) => ({ id: `command-${name}`, name }))
+      )
+    }
+    if (url.pathname.endsWith("/commands/permissions")) {
+      return commandAccessStatus === 200
+        ? Response.json(commandAccess)
+        : Response.json(
+            { message: "Missing Access" },
+            { status: commandAccessStatus }
+          )
     }
     if (/\/webhooks\/[^/]+\/[^/]+\/messages\/@original$/.test(url.pathname)) {
       replyEdits.push(JSON.parse(body) as MessageBody)
@@ -158,16 +213,29 @@ const createFakeApis = (initialEvents: ActionNetworkEvent[]) => {
     actionNetworkStatus = status
   }
 
+  /** What admins set under Server Settings → Integrations. */
+  const setCommandAccess = (next: CommandAccess[]) => {
+    commandAccess = next
+  }
+
+  const failCommandAccess = (status: number) => {
+    commandAccessStatus = status
+  }
+
   return {
     addExisting,
+    attendancePosts,
     calls,
     commandPuts,
     events,
     failActionNetwork,
+    failCommandAccess,
     fetch,
     messages,
+    people,
     replyEdits,
     setActionNetworkEvents,
+    setCommandAccess,
   }
 }
 

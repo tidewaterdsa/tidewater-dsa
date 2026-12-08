@@ -1,7 +1,10 @@
 import {
+  ApplicationCommandOptionType,
+  ApplicationCommandType,
   InteractionResponseType,
   InteractionType,
   MessageFlags,
+  type APIApplicationCommandInteractionDataOption,
   type APIInteraction,
   type APIInteractionResponse,
 } from "discord-api-types/v10"
@@ -9,12 +12,29 @@ import { createBudget } from "./budget"
 import { syncSummary } from "./commands"
 import { editOriginalResponse } from "./discord"
 import { loadUpcomingEvents } from "./events-store"
+import { startHelp } from "./help"
 import { upcomingEventsPayload } from "./payloads"
-import { logSyncOutcome, runSync, type SyncEnv } from "./run-sync"
+import {
+  cancelRsvp,
+  forgetMe,
+  myRsvps,
+  rsvpChoices,
+  startRsvp,
+  submitRsvpForm,
+  type RsvpContext,
+  type RsvpEnv,
+} from "./rsvp"
+import {
+  CANCEL_BUTTON,
+  parseCustomId,
+  RSVP_BUTTON,
+  RSVP_FORM,
+} from "./rsvp-payloads"
+import { logSyncOutcome, runSync } from "./run-sync"
 
 const UPCOMING_LIMIT = 10
 
-interface InteractionsEnv extends SyncEnv {
+interface InteractionsEnv extends RsvpEnv {
   DISCORD_PUBLIC_KEY?: string
 }
 
@@ -67,6 +87,17 @@ const privateReply = (content: string): Response =>
       allowed_mentions: { parse: [] },
     },
   })
+
+/** The value of a string option, e.g. /rsvp's event. */
+const stringOption = (
+  options: APIApplicationCommandInteractionDataOption[] | undefined,
+  name: string
+): string | null => {
+  const option = options?.find((candidate) => candidate.name === name)
+  return option?.type === ApplicationCommandOptionType.String
+    ? option.value
+    : null
+}
 
 const eventsReply = async (env: InteractionsEnv): Promise<Response> => {
   const {
@@ -135,9 +166,61 @@ const handleInteraction = async (
     return privateReply("This bot only works in the Tidewater DSA server.")
   }
 
-  if (interaction.type === InteractionType.ApplicationCommand) {
-    if (interaction.data.name === "events") return eventsReply(env)
-    if (interaction.data.name === "sync") {
+  const userId = interaction.member?.user.id
+  const db = env.EVENTS_DB
+  if (!userId || !db) return privateReply("❌ The bot isn't set up yet.")
+
+  const rsvp: RsvpContext = {
+    env,
+    db,
+    userId,
+    applicationId: interaction.application_id,
+    interactionToken: interaction.token,
+    now: new Date(),
+    waitUntil: (promise) => ctx.waitUntil(promise),
+  }
+
+  if (interaction.type === InteractionType.ApplicationCommandAutocomplete) {
+    const typed = stringOption(interaction.data.options, "event") ?? ""
+    return reply(await rsvpChoices(db, rsvp.now, typed))
+  }
+
+  if (interaction.type === InteractionType.MessageComponent) {
+    const id = parseCustomId(interaction.data.custom_id)
+    if (id?.kind === RSVP_BUTTON)
+      return reply(await startRsvp(rsvp, id.eventId))
+    if (id?.kind === CANCEL_BUTTON) return reply(cancelRsvp(rsvp, id.eventId))
+  }
+
+  if (interaction.type === InteractionType.ModalSubmit) {
+    const id = parseCustomId(interaction.data.custom_id)
+    if (id?.kind === RSVP_FORM) {
+      return reply(await submitRsvpForm(rsvp, id.eventId, interaction.data))
+    }
+  }
+
+  if (
+    interaction.type === InteractionType.ApplicationCommand &&
+    interaction.data.type === ApplicationCommandType.ChatInput
+  ) {
+    const { name, options } = interaction.data
+    if (name === "events") return eventsReply(env)
+    if (name === "events-help") {
+      const { roles = [], permissions = "0" } = interaction.member ?? {}
+      return reply(
+        startHelp({
+          ...rsvp,
+          member: { userId, roles, permissions },
+        })
+      )
+    }
+    if (name === "myrsvps") return reply(await myRsvps(rsvp))
+    if (name === "forgetme") return reply(await forgetMe(rsvp))
+    if (name === "rsvp") {
+      const eventId = stringOption(options, "event")
+      if (eventId) return reply(await startRsvp(rsvp, eventId))
+    }
+    if (name === "sync") {
       // Discord wants an answer within 3 seconds; the sync takes longer.
       ctx.waitUntil(
         syncAndReport(env, interaction.application_id, interaction.token)
