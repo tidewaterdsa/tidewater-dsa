@@ -1,6 +1,7 @@
 import type { EventsPage } from "@/lib/action-network"
 import type {
   ActionNetworkEvent,
+  CommandsBody,
   GuildEvent,
   MessageBody,
   ScheduledEventBody,
@@ -41,6 +42,10 @@ const createFakeApis = (initialEvents: ActionNetworkEvent[]) => {
   const messages = new Map<string, MessageBody>()
   /** "METHOD /path" for every request, in order. */
   const calls: string[] = []
+  /** Bodies sent to the bulk-overwrite commands endpoint. */
+  const commandPuts: CommandsBody[] = []
+  /** Edits to deferred interaction replies. */
+  const replyEdits: MessageBody[] = []
 
   const newId = () => String(nextId++)
 
@@ -114,6 +119,15 @@ const createFakeApis = (initialEvents: ActionNetworkEvent[]) => {
       return Response.json(page)
     }
 
+    if (/\/applications\/[^/]+\/guilds\/[^/]+\/commands$/.test(url.pathname)) {
+      commandPuts.push(JSON.parse(body) as CommandsBody)
+      return Response.json([])
+    }
+    if (/\/webhooks\/[^/]+\/[^/]+\/messages\/@original$/.test(url.pathname)) {
+      replyEdits.push(JSON.parse(body) as MessageBody)
+      return Response.json({ id: "reply" })
+    }
+
     const eventRoute = url.pathname.match(/\/scheduled-events(?:\/(\w+))?$/)
     if (eventRoute) return scheduledEvents(method, eventRoute[1], body)
     const messageRoute = url.pathname.match(/\/messages(?:\/(\w+))?$/)
@@ -147,10 +161,12 @@ const createFakeApis = (initialEvents: ActionNetworkEvent[]) => {
   return {
     addExisting,
     calls,
+    commandPuts,
     events,
     failActionNetwork,
     fetch,
     messages,
+    replyEdits,
     setActionNetworkEvents,
   }
 }

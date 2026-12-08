@@ -1,3 +1,4 @@
+import type { UpcomingEvent } from "@/types"
 import type { Db } from "./db"
 
 const PRUNE_AFTER_DAYS = 30
@@ -24,6 +25,29 @@ const loadEvents = async (db: Db): Promise<Map<string, StoredEvent>> => {
     .prepare("SELECT * FROM events")
     .all<StoredEvent>()
   return new Map(results.map((row) => [row.an_id, row]))
+}
+
+/** Listed events that haven't started yet, soonest first. */
+const loadUpcomingEvents = async (
+  db: Db,
+  now: Date,
+  limit: number
+): Promise<UpcomingEvent[]> => {
+  const { results } = await db
+    .prepare(
+      `SELECT title, url, starts_at, message_id FROM events
+       WHERE state = 'listed' AND starts_at > ?
+       ORDER BY starts_at LIMIT ?`
+    )
+    .bind(now.toISOString(), limit)
+    .all<Pick<StoredEvent, "title" | "url" | "starts_at" | "message_id">>()
+
+  return results.map((row) => ({
+    title: row.title,
+    url: row.url,
+    startsAt: new Date(row.starts_at),
+    messageId: row.message_id,
+  }))
 }
 
 const saveEvent = (db: Db, row: StoredEvent) =>
@@ -72,4 +96,11 @@ const pruneEvents = (db: Db, now: Date) => {
     .run()
 }
 
-export { loadEvents, pruneEvents, saveEvent, type EventState, type StoredEvent }
+export {
+  loadEvents,
+  loadUpcomingEvents,
+  pruneEvents,
+  saveEvent,
+  type EventState,
+  type StoredEvent,
+}

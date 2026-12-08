@@ -1,65 +1,25 @@
-import { createBudget, SYNC_REQUEST_LIMIT } from "./budget"
-import { syncEvents } from "./sync"
+import { registerCommands } from "./commands"
+import { logSyncOutcome, runSync, type SyncEnv } from "./run-sync"
 
-interface ScheduledEnv {
-  EVENTS_DB?: D1Database
-  DISCORD_GUILD_ID?: string
-  EVENTS_CHANNEL_ID?: string
-  DISCORD_BOT_TOKEN?: string
-  ACTION_NETWORK_API_KEY?: string
+interface ScheduledEnv extends SyncEnv {
+  DISCORD_APPLICATION_ID?: string
 }
 
-const REQUIRED_SETTINGS = [
-  "DISCORD_GUILD_ID",
-  "EVENTS_CHANNEL_ID",
-  "DISCORD_BOT_TOKEN",
-  "ACTION_NETWORK_API_KEY",
-] as const
-
-/** Hourly cron. */
-const runScheduledSync = async (
+/** Hourly cron. The sync runs even if command registration fails. */
+const runScheduledTasks = async (
   env: ScheduledEnv,
   scheduledTime: number
 ): Promise<void> => {
-  const db = env.EVENTS_DB
-  if (!db) {
-    console.warn("[events-bot] EVENTS_DB is not bound; skipping sync")
-    return
-  }
-
-  const {
-    DISCORD_GUILD_ID: guildId,
-    EVENTS_CHANNEL_ID: channelId,
-    DISCORD_BOT_TOKEN: token,
-    ACTION_NETWORK_API_KEY: apiKey,
-  } = env
-  if (!guildId || !channelId || !token || !apiKey) {
-    const missing = REQUIRED_SETTINGS.filter((key) => !env[key])
-    console.error(
-      `[events-bot] Not configured, missing ${missing.join(", ")}. See apps/events-bot/README.md.`
-    )
-    return
-  }
-
-  const budget = createBudget(SYNC_REQUEST_LIMIT)
   try {
-    const report = await syncEvents({
-      db,
-      token,
-      apiKey,
-      budget,
-      guildId,
-      channelId,
-      now: new Date(scheduledTime),
-    })
-    console.log(
-      "[events-bot] sync:",
-      JSON.stringify({ ...report, requests: budget.used })
-    )
+    if ((await registerCommands(env)) === "registered") {
+      console.log("[events-bot] slash commands registered")
+    }
   } catch (err) {
     const reason = err instanceof Error ? err.message : "Unknown error"
-    console.error("[events-bot] sync failed:", reason)
+    console.error("[events-bot] command registration failed:", reason)
   }
+
+  logSyncOutcome("hourly", await runSync(env, new Date(scheduledTime)))
 }
 
-export { runScheduledSync, type ScheduledEnv }
+export { runScheduledTasks, type ScheduledEnv }

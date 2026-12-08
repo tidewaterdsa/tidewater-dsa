@@ -21,6 +21,7 @@ import {
   type EventState,
   type StoredEvent,
 } from "./events-store"
+import { fingerprint } from "./fingerprint"
 import {
   announcementPayload,
   cancelledAnnouncementPayload,
@@ -91,17 +92,6 @@ const targetState = (event: ChapterEvent | undefined): EventState => {
   if (!event || event.hidden) return "removed"
   if (event.status === "cancelled") return "cancelled"
   return event.status === "confirmed" ? "listed" : "removed"
-}
-
-const fingerprint = async (payload: object): Promise<string> => {
-  const digest = await crypto.subtle.digest(
-    "SHA-256",
-    new TextEncoder().encode(JSON.stringify(payload))
-  )
-  return [...new Uint8Array(digest)]
-    .slice(0, 12)
-    .map((byte) => byte.toString(16).padStart(2, "0"))
-    .join("")
 }
 
 const escapeRegExp = (text: string): string =>
@@ -267,7 +257,8 @@ const reconcileEvent = async (
           payload
         )
         row.event_fingerprint = print
-        report.updated += 1
+        // Linking up a just-made or taken-over event isn't news.
+        if (existing?.event_fingerprint) report.updated += 1
       } catch (err) {
         if (!isNotFound(err)) throw err
         row.discord_event_id = null
@@ -284,7 +275,7 @@ const reconcileEvent = async (
       try {
         await editMessage(discord, channelId, row.message_id, payload)
         row.message_fingerprint = print
-        report.updated += 1
+        if (existing?.message_fingerprint) report.updated += 1
       } catch (err) {
         if (!isNotFound(err)) throw err
         row.message_id = null

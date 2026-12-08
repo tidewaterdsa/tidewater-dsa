@@ -10,3 +10,12 @@ export interface ChapterEvent {
   status: string
   hidden: boolean
 }
+
+/** One line of the `/events` list. */
+export interface UpcomingEvent {
+  title: string
+  url: string | null
+  startsAt: Date
+  /** The announcement, once posted. */
+  messageId: string | null
+}

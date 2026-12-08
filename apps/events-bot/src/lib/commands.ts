@@ -1,0 +1,96 @@
+import { ApplicationCommandType } from "discord-api-types/v10"
+import type { CommandsBody } from "@/types"
+import { getState, setState } from "./bot-state"
+import { createBudget } from "./budget"
+import type { Db } from "./db"
+import { putGuildCommands } from "./discord"
+import { fingerprint } from "./fingerprint"
+import type { SyncOutcome } from "./run-sync"
+
+const COMMANDS_STATE_KEY = "commands_fingerprint"
+
+const COMMANDS: CommandsBody = [
+  {
+    type: ApplicationCommandType.ChatInput,
+    name: "events",
+    description: "List upcoming chapter events",
+  },
+  {
+    type: ApplicationCommandType.ChatInput,
+    name: "sync",
+    description: "Pull the latest events from Action Network now",
+    // Admins only until an admin grants it under Server Settings → Integrations.
+    default_member_permissions: "0",
+  },
+]
+
+interface CommandsEnv {
+  EVENTS_DB?: Db
+  DISCORD_APPLICATION_ID?: string
+  DISCORD_GUILD_ID?: string
+  DISCORD_BOT_TOKEN?: string
+}
+
+type RegisterResult = "registered" | "unchanged" | "not-configured"
+
+const plural = (count: number, noun: string): string =>
+  `${count} ${noun}${count === 1 ? "" : "s"}`
+
+/** Registers the slash commands when their definitions or the server change. */
+const registerCommands = async (env: CommandsEnv): Promise<RegisterResult> => {
+  const {
+    EVENTS_DB: db,
+    DISCORD_APPLICATION_ID: applicationId,
+    DISCORD_GUILD_ID: guildId,
+    DISCORD_BOT_TOKEN: token,
+  } = env
+  if (!db || !applicationId || !guildId || !token) return "not-configured"
+
+  const print = await fingerprint({ applicationId, guildId, COMMANDS })
+  if ((await getState(db, COMMANDS_STATE_KEY)) === print) return "unchanged"
+
+  const ctx = { token, budget: createBudget(2) }
+  await putGuildCommands(ctx, applicationId, guildId, COMMANDS)
+  await setState(db, COMMANDS_STATE_KEY, print)
+  return "registered"
+}
+
+/** The private reply `/sync` edits in once the sync finishes. */
+const syncSummary = (outcome: SyncOutcome): string => {
+  if (outcome.status === "busy") {
+    return "⏳ A sync is already running. Try again in a minute."
+  }
+  if (outcome.status === "not-configured") {
+    return `❌ The bot is missing settings: ${outcome.missing.join(", ")}.`
+  }
+  if (outcome.status === "failed") return `❌ Sync failed: ${outcome.reason}`
+
+  const { report } = outcome
+  const counts: [number, string][] = [
+    [report.created, "new"],
+    [report.posted, "announced"],
+    [report.updated, "updated"],
+    [report.cancelled, "cancelled"],
+    [report.removed, "taken down"],
+    [report.adopted, "taken over from the old bot"],
+    [report.duplicatesDeleted, "duplicates deleted"],
+  ]
+  const changes = counts
+    .filter(([count]) => count > 0)
+    .map(([count, label]) => `${count} ${label}`)
+
+  const lines = [
+    `✅ Sync complete: ${changes.length > 0 ? changes.join(", ") : "nothing changed"}.`,
+  ]
+  if (report.failed > 0) {
+    lines.push(
+      `⚠️ ${plural(report.failed, "event")} failed; details are in the Worker logs.`
+    )
+  }
+  if (report.stoppedEarly) {
+    lines.push("⏳ Stopped early. The rest goes out on the next hourly run.")
+  }
+  return lines.join("\n")
+}
+
+export { COMMANDS, registerCommands, syncSummary }

@@ -25,7 +25,10 @@ const createTestDb = (): Db => {
     all: async <T>() => ({
       results: plain<T[]>(sqlite.prepare(query).all(...values)) ?? [],
     }),
-    run: async () => sqlite.prepare(query).run(...values),
+    run: async () => {
+      const { changes } = sqlite.prepare(query).run(...values)
+      return { meta: { changes: Number(changes) } }
+    },
   })
 
   return { prepare: (query) => statement(query, []) }

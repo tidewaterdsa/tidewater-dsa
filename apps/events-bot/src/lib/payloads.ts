@@ -6,7 +6,12 @@ import {
   type APIButtonComponentWithURL,
   type APIEmbedField,
 } from "discord-api-types/v10"
-import type { ChapterEvent, MessageBody, ScheduledEventBody } from "@/types"
+import type {
+  ChapterEvent,
+  MessageBody,
+  ScheduledEventBody,
+  UpcomingEvent,
+} from "@/types"
 import { discordTimestamp, endOrDefault } from "./time"
 
 const DSA_RED = 0xec1f27
@@ -18,6 +23,7 @@ const MAX_EVENT_DESCRIPTION = 1000
 const MAX_EMBED_TITLE = 256
 const MAX_FIELD_VALUE = 1024
 const MAX_BUTTON_URL = 512
+const MAX_LIST_TITLE = 100
 
 /** Where an event's Discord event and announcement live, once they exist. */
 interface PostLinks {
@@ -167,9 +173,50 @@ const cancelledAnnouncementPayload = (event: ChapterEvent): MessageBody => ({
   allowed_mentions: { parse: [] },
 })
 
+// Brackets in a title would end the masked link early.
+const escapeBrackets = (text: string): string => text.replace(/[[\]]/g, "\\$&")
+
+const upcomingEventsPayload = (
+  events: UpcomingEvent[],
+  guildId: string,
+  channelId: string
+): MessageBody => {
+  if (events.length === 0) {
+    return {
+      content: "No upcoming events right now.",
+      allowed_mentions: { parse: [] },
+    }
+  }
+
+  const lines = events.map((event) => {
+    const title = escapeBrackets(truncate(event.title, MAX_LIST_TITLE))
+    const heading = event.url ? `**[${title}](${event.url})**` : `**${title}**`
+    const post = messageUrl({
+      guildId,
+      channelId,
+      discordEventId: null,
+      messageId: event.messageId,
+    })
+    const when = `${discordTimestamp(event.startsAt, "F")} (${discordTimestamp(event.startsAt, "R")})`
+    return `${heading}\n${when}${post ? ` · [Announcement](${post})` : ""}`
+  })
+
+  return {
+    embeds: [
+      {
+        title: "Upcoming events",
+        color: DSA_RED,
+        description: lines.join("\n\n"),
+      },
+    ],
+    allowed_mentions: { parse: [] },
+  }
+}
+
 export {
   announcementPayload,
   cancelledAnnouncementPayload,
   scheduledEventPayload,
+  upcomingEventsPayload,
   type PostLinks,
 }

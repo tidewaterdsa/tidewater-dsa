@@ -1,4 +1,9 @@
-import type { GuildEvent, MessageBody, ScheduledEventBody } from "@/types"
+import type {
+  CommandsBody,
+  GuildEvent,
+  MessageBody,
+  ScheduledEventBody,
+} from "@/types"
 import type { RequestBudget } from "./budget"
 import { sleep } from "./time"
 
@@ -52,7 +57,8 @@ const discordFetch = async (
   const res = await fetch(`${API_BASE}${path}`, {
     method,
     headers: {
-      Authorization: `Bot ${ctx.token}`,
+      // Interaction webhooks work without it, so it's optional there.
+      ...(ctx.token ? { Authorization: `Bot ${ctx.token}` } : {}),
       "User-Agent": USER_AGENT,
       ...(body ? { "Content-Type": "application/json" } : {}),
     },
@@ -154,6 +160,36 @@ const deleteMessage = async (
   )
 }
 
+/** Replaces the server's commands; unchanged ones keep their permissions. */
+const putGuildCommands = async (
+  ctx: DiscordContext,
+  applicationId: string,
+  guildId: string,
+  body: CommandsBody
+): Promise<void> => {
+  await discordFetch(
+    ctx,
+    "PUT",
+    `/applications/${applicationId}/guilds/${guildId}/commands`,
+    body
+  )
+}
+
+/** Fills in a deferred interaction reply. The interaction token lasts 15 minutes. */
+const editOriginalResponse = async (
+  ctx: DiscordContext,
+  applicationId: string,
+  interactionToken: string,
+  body: MessageBody
+): Promise<void> => {
+  await discordFetch(
+    ctx,
+    "PATCH",
+    `/webhooks/${applicationId}/${interactionToken}/messages/@original`,
+    body
+  )
+}
+
 export {
   createMessage,
   createScheduledEvent,
@@ -161,9 +197,11 @@ export {
   deleteScheduledEvent,
   DiscordApiError,
   editMessage,
+  editOriginalResponse,
   editScheduledEvent,
   isNotFound,
   isRateLimited,
   listScheduledEvents,
+  putGuildCommands,
   type DiscordContext,
 }

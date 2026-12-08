@@ -5,7 +5,7 @@ interface Statement {
   bind(...values: SqlValue[]): Statement
   first<T>(): Promise<T | null>
   all<T>(): Promise<{ results: T[] }>
-  run(): Promise<object>
+  run(): Promise<{ meta: { changes: number } }>
 }
 
 interface Db {

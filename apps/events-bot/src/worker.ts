@@ -2,19 +2,29 @@ import type {
   ExecutionContext,
   ScheduledController,
 } from "@cloudflare/workers-types"
-import { runScheduledSync } from "@/lib/scheduled"
+import { handleInteraction } from "@/lib/interactions"
+import { runScheduledTasks } from "@/lib/scheduled"
 
-/** Worker entrypoint: the hourly sync. `fetch` 404s until slash commands exist. */
+/** Worker entrypoint: Discord interactions and the hourly sync. */
 
-const fetch = async (): Promise<Response> =>
-  new Response("Not found", { status: 404 })
+const fetch = async (
+  request: Request,
+  env: CloudflareEnv,
+  ctx: ExecutionContext
+): Promise<Response> => {
+  const { pathname } = new URL(request.url)
+  if (request.method === "POST" && pathname === "/interactions") {
+    return handleInteraction(request, env, ctx)
+  }
+  return new Response("Not found", { status: 404 })
+}
 
 const scheduled = (
   controller: ScheduledController,
   env: CloudflareEnv,
   ctx: ExecutionContext
 ) => {
-  ctx.waitUntil(runScheduledSync(env, controller.scheduledTime))
+  ctx.waitUntil(runScheduledTasks(env, controller.scheduledTime))
 }
 
 export default { fetch, scheduled }

@@ -1,6 +1,6 @@
 # Events bot
 
-Posts Tidewater DSA's Action Network events to the chapter Discord and keeps them in step. Runs on Cloudflare Workers on an hourly schedule, with no server and no always-on connection to Discord.
+Posts Tidewater DSA's Action Network events to the chapter Discord and keeps them in step, with `/events` and `/sync` slash commands. Runs on Cloudflare Workers, with no server and no always-on connection to Discord: an hourly schedule for the sync, and Discord calls the Worker when someone uses a command.
 
 ## Tech stack
 
@@ -8,6 +8,7 @@ Posts Tidewater DSA's Action Network events to the chapter Discord and keeps the
 - **[Cloudflare D1](https://developers.cloudflare.com/d1/)** — remembers which Discord event and post belong to which Action Network event
 - **[Action Network API](https://actionnetwork.org/docs/v2/events)** — source of truth for events
 - **[Discord REST API](https://discord.com/developers/docs/reference)** — scheduled events and announcements
+- **[Discord interactions](https://discord.com/developers/docs/interactions/overview)** — slash commands, delivered to the Worker over HTTP
 - **[discord-api-types](https://discord-api-types.dev)** — Discord payload types
 - **[Vitest](https://vitest.dev)** — tests
 
@@ -17,10 +18,10 @@ Posts Tidewater DSA's Action Network events to the chapter Discord and keeps the
 apps/events-bot/
 ├── migrations/            # D1 schema
 ├── src/
-│   ├── lib/               # Sync, Action Network and Discord calls, post templates
+│   ├── lib/               # Sync, slash commands, Action Network and Discord calls, post templates
 │   ├── types/             # Action Network and Discord shapes, ChapterEvent
 │   ├── env.d.ts           # Bindings, vars and secrets
-│   └── worker.ts          # Worker entrypoint: the hourly cron
+│   └── worker.ts          # Worker entrypoint: interactions and the hourly cron
 ├── test/                  # Vitest, against SQLite and a fake Discord + Action Network
 ├── .env.example           # Secrets for local runs
 └── wrangler.jsonc         # Workers config (EVENTS_DB binding, cron, Discord IDs)
@@ -63,6 +64,8 @@ Every hour the bot reads the chapter's events from Action Network, starting a we
 
 Times in announcements use Discord timestamps, which show in each reader's own time zone.
 
+One sync runs at a time. If `/sync` lands while the hourly run is going, it says so instead of starting a second one.
+
 ### Taking over from the old bot
 
 On its first run in a server, the bot takes over existing Discord events that link to the same Action Network page instead of making new ones. It keeps the copy with the most Interested, deletes other copies made by bots, and leaves copies a person made.
@@ -74,6 +77,19 @@ Each Discord event and announcement stores a hash of what was last sent. Change 
 ### Time zones
 
 Action Network sends local time with a `Z` on the end. The bot reads it as New York time (`src/lib/time.ts`).
+
+## Commands
+
+| Command   | Who                             | Does                                                                  |
+| --------- | ------------------------------- | --------------------------------------------------------------------- |
+| `/events` | Everyone                        | Lists the next 10 events, visible only to whoever asked               |
+| `/sync`   | Admins, and anyone they appoint | Syncs with Action Network now and replies privately with what changed |
+
+`/sync` replaces the old bot's `!sync` and `!refresh`. Since a sync never duplicates anything, there's nothing to wipe and redo.
+
+**Appointing organizers.** `/sync` starts out admin-only. To let others use it, a server admin goes to Server Settings → Integrations → the bot → `/sync`, and adds a role (such as an organizer role) or individual members. Nobody else needs admin rights.
+
+The bot registers its commands itself during the hourly run, whenever their definitions change, so a deploy that changes them shows up in Discord within the hour.
 
 ## Discord setup
 
@@ -92,6 +108,8 @@ Each environment has its own Discord application, owned by a [developer team](ht
    That grants View Channels, Send Messages, Embed Links, Create Events and Manage Events. Manage Events lets it take over and clean up the old bot's events.
 
 6. With Developer Mode on (User Settings → Advanced), right-click the server and the events channel to copy their IDs into `DISCORD_GUILD_ID` and `EVENTS_CHANNEL_ID`.
+
+7. Once that environment's Worker is deployed, set **Interactions Endpoint URL** on General Information to `https://events-bot.tidewaterdsa.org/interactions` (production) or `https://events-bot-staging.tidewaterdsa.org/interactions` (staging). Discord checks the address when you save, so it fails until the Worker is up.
 
 **Leave the production IDs blank until switchover.** With them blank, the production Worker logs "Not configured" each hour and does nothing.
 
@@ -141,3 +159,4 @@ Everything else lives in `wrangler.jsonc`. Don't add plain-text variables in the
 - **50 outbound requests per run** on the Workers free plan. Sync stops at 45 and the next hourly run carries on, so a big first import can take a few hours to post everything.
 - **Action Network allows 4 calls a second** and returns at most 25 events a page. The bot filters by start date, so the request stays a page or two however much history the chapter has. When there are more pages, they're fetched 300ms apart.
 - **5 Cron Triggers per account** on the free plan. The website uses one and each bot Worker one.
+- **Discord wants a command answered within 3 seconds.** `/sync` replies "thinking" straight away and edits in the result when the sync finishes.

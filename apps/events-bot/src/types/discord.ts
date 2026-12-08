@@ -2,7 +2,10 @@ import type {
   APIGuildScheduledEvent,
   RESTPostAPIChannelMessageJSONBody,
   RESTPostAPIGuildScheduledEventJSONBody,
+  RESTPutAPIApplicationGuildCommandsJSONBody,
 } from "discord-api-types/v10"
+
+export type CommandsBody = RESTPutAPIApplicationGuildCommandsJSONBody
 
 /** The parts of a message the bot sets, for both posting and editing. */
 export type MessageBody = Pick<
