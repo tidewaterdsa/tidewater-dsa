@@ -169,8 +169,6 @@ Each environment has its own Discord application, owned by a [developer team](ht
 
 7. Once that environment's Worker is deployed, set **Interactions Endpoint URL** on General Information to `https://events-bot.tidewaterdsa.org/interactions` (production) or `https://events-bot-staging.tidewaterdsa.org/interactions` (staging). Discord checks the address when you save, so it fails until the Worker is up.
 
-**Leave the production IDs blank until switchover.** With them blank, the production Worker logs "Not configured" each hour and does nothing.
-
 ## Deployment
 
 Two Workers, connected to this repo through Cloudflare Workers Builds the same way as the website's:
@@ -208,7 +206,7 @@ On each Worker, under Settings → Variables and Secrets, add these as **Secrets
 - `DISCORD_BOT_TOKEN`: that environment's bot token
 - `ACTION_NETWORK_API_KEY`: the chapter's group key from Action Network → Start Organizing → API & Sync
 
-Action Network has one key per group. **Copy the existing key; don't regenerate it.** Regenerating cuts off every other copy, which at switchover is the point: it locks the old bot out.
+Action Network has one key per group, and both Workers use it. Regenerating it cuts off every copy, so if you ever do, set the new key on both Workers straight away.
 
 Everything else lives in `wrangler.jsonc`. Don't add plain-text variables in the dashboard; `wrangler deploy` overwrites them from the config on every deploy.
 
