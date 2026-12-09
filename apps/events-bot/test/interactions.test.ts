@@ -164,6 +164,30 @@ describe("/sync", () => {
     expect(apis.events.size).toBe(0)
   })
 
+  it("still answers and unlocks when it runs out of time", async () => {
+    const { apis, db, sendAndSettle } = setupInteractions(signer, {
+      actionNetworkEvents: [upcoming],
+      logChannel: LOG_CHANNEL,
+    })
+    // Action Network answers just past the 20 seconds /sync gets.
+    vi.stubGlobal("fetch", async (...args: Parameters<typeof fetch>) => {
+      if (String(args[0]).includes("actionnetwork.org")) {
+        vi.setSystemTime(Date.now() + 21_000)
+      }
+      return apis.fetch(...args)
+    })
+
+    await sendAndSettle(command("sync"))
+
+    expect(apis.replyEdits[0].content).toContain("⏳ Not finished")
+    expect(
+      [...apis.messages.values()].some((message) =>
+        message.content?.includes("**Sync**")
+      )
+    ).toBe(true)
+    expect(await acquireSyncLock(db, new Date())).not.toBeNull()
+  })
+
   it("reports a failed sync instead of going quiet", async () => {
     const { apis, sendAndSettle } = setupInteractions(signer, {
       actionNetworkEvents: [upcoming],

@@ -3,6 +3,10 @@
 const SUBREQUEST_LIMIT = 48
 // Work left running after a reply is cut off 30 seconds later.
 const REPLY_TIME_LIMIT_MS = 20_000
+// Past the time limit nothing new starts, but requests still go out this much
+// longer, so a run can save what it posted, release its lock and report.
+// 20 + 7 seconds stays inside the 30.
+const WRAP_UP_MS = 7_000
 // Cron runs may take 15 minutes; a sync needs far less, even waiting out rate limits.
 const CRON_TIME_LIMIT_MS = 5 * 60_000
 
@@ -14,7 +18,7 @@ class BudgetExhausted extends Error {
 }
 
 interface RequestBudget {
-  /** Call before every fetch, retries included. */
+  /** Call before every fetch, retries included. Allowed a little past the time limit, to finish up. */
   take: () => void
   /** Whether `count` more fit, so a step isn't started only to be cut off halfway. */
   hasRoom: (count: number) => boolean
@@ -34,7 +38,7 @@ const createBudget = (
       if (used >= limit) {
         throw new BudgetExhausted("Out of outbound requests for this run")
       }
-      if (Date.now() >= deadline) {
+      if (Date.now() >= deadline + WRAP_UP_MS) {
         throw new BudgetExhausted("Out of time for this run")
       }
       used += 1

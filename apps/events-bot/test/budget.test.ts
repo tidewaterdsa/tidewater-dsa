@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 import { BudgetExhausted, createBudget } from "@/lib/budget"
 import { countQueries } from "@/lib/db"
 import { createTestDb } from "./support/test-db"
@@ -19,10 +19,18 @@ describe("createBudget", () => {
     expect(budget.hasRoom(4)).toBe(false)
   })
 
-  it("refuses once the time limit has passed", () => {
-    const budget = createBudget(5, 0)
+  it("starts nothing new past the time limit, but lets a run finish up", () => {
+    vi.useFakeTimers({ toFake: ["Date"] })
+    const budget = createBudget(5, 1_000)
+
+    vi.advanceTimersByTime(1_000)
     expect(budget.hasRoom(1)).toBe(false)
+    expect(budget.canWait(0)).toBe(false)
+    expect(() => budget.take()).not.toThrow()
+
+    vi.advanceTimersByTime(7_000)
     expect(() => budget.take()).toThrow("Out of time")
+    vi.useRealTimers()
   })
 })
 
