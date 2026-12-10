@@ -20,6 +20,13 @@ const changeLine = ({ title, startsAt, actions }: SyncChange): string =>
 const failureLine = ({ title, reason }: SyncFailure): string =>
   `⚠️ **${truncate(title, MAX_TITLE)}** failed: ${truncate(reason, MAX_REASON)}`
 
+/** Nothing changed, nothing failed, nothing left over: the next one replaces it. */
+const isQuietRun = (outcome: SyncOutcome): boolean =>
+  outcome.status === "done" &&
+  outcome.report.changes.length === 0 &&
+  outcome.report.failures.length === 0 &&
+  !outcome.report.stoppedEarly
+
 /**
  * One message per sync, changed or not, so a missing one means the bot has
  * stopped running. Null for a sync that didn't start because another was running.
@@ -70,4 +77,4 @@ const syncLogPayload = (
   }
 }
 
-export { syncLogPayload }
+export { isQuietRun, syncLogPayload }

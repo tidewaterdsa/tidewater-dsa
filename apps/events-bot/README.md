@@ -99,14 +99,14 @@ Action Network sends local time with a `Z` on the end. The bot reads it as New Y
 
 `ORGANIZER_LOG_CHANNEL_ID` is a private channel for organizers. The bot posts there:
 
-- **Every sync's result, as a heartbeat:** one message per run, hourly or `/sync`, changed or not. A missing hour means the bot isn't running.
+- **Every sync's result, as a heartbeat:** one message per run, hourly or `/sync`, changed or not. Only the latest "nothing changed" post is kept; each one deletes the one before, so they don't bury the rest. If the latest is more than an hour old, the bot isn't running.
   - "✅ **Sync** (hourly run): nothing changed"
   - "✅ **Sync** (/sync by @someone): 1 event changed", then a line per event, such as "• **Phone bank** (Sat Dec 12): new, announced"
   - "⚠️ **Sync** (hourly run): nothing changed, 1 event failed", with the reason for each failed event
   - "❌ **Sync failed** (hourly run): Action Network API 401: Unauthorized", when the whole sync failed
 - **Cancelled RSVPs** to remove in Action Network (see [RSVPs](#rsvps)).
 
-✅ posts are sent silently, so they never notify anyone; ⚠️ and ❌ notify as usual, and so do cancellation cards. A run that finds another sync already going posts nothing; the one that's running reports.
+✅ posts are sent silently, so they never notify anyone; ⚠️ and ❌ notify as usual, and so do cancellation cards. Posts with changes, failures or ⏳ are never deleted. A run that finds another sync already going posts nothing; the one that's running reports.
 
 Every run also logs its counts to the Worker logs (Cloudflare dashboard → Workers → the bot → Logs).
 

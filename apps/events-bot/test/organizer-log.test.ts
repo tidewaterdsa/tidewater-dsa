@@ -4,6 +4,7 @@ import { reportToOrganizers } from "@/lib/organizer-log"
 import type { SyncOutcome } from "@/lib/run-sync"
 import type { SyncChange, SyncReport } from "@/lib/sync"
 import { createFakeApis } from "./support/fake-apis"
+import { createTestDb } from "./support/test-db"
 
 const LOG = "log-1"
 // Saturday Dec 12, 7pm Eastern.
@@ -39,7 +40,11 @@ const done = (overrides: Partial<SyncReport> = {}): SyncOutcome => ({
 const setup = (logChannel = LOG) => {
   const apis = createFakeApis([])
   vi.stubGlobal("fetch", apis.fetch)
-  const env = { ORGANIZER_LOG_CHANNEL_ID: logChannel, DISCORD_BOT_TOKEN: "t" }
+  const env = {
+    EVENTS_DB: createTestDb(),
+    ORGANIZER_LOG_CHANNEL_ID: logChannel,
+    DISCORD_BOT_TOKEN: "t",
+  }
   const report = (outcome: SyncOutcome, trigger = "hourly run") =>
     reportToOrganizers(env, outcome, trigger, createBudget(48))
   const posted = () => [...apis.messages.values()].map((m) => m.content)
@@ -48,19 +53,49 @@ const setup = (logChannel = LOG) => {
 
 afterEach(() => {
   vi.unstubAllGlobals()
+  vi.restoreAllMocks()
 })
 
 describe("reportToOrganizers", () => {
-  it("posts a heartbeat even when nothing changed", async () => {
+  it("posts a heartbeat when nothing changed, keeping only the latest", async () => {
+    const { apis, report, posted } = setup()
+
+    await report(done())
+    const [first] = apis.messages.keys()
+    await report(done())
+
+    expect(posted()).toEqual(["✅ **Sync** (hourly run): nothing changed"])
+    expect(apis.messages.has(first)).toBe(false)
+  })
+
+  it("keeps changes, failures and unfinished runs", async () => {
     const { report, posted } = setup()
 
     await report(done())
+    await report(done({ changes: [change()] }))
+    await report({ status: "failed", reason: "Action Network API 503" })
+    await report(done({ stoppedEarly: true }))
     await report(done())
 
     expect(posted()).toEqual([
-      "✅ **Sync** (hourly run): nothing changed",
+      "✅ **Sync** (hourly run): 1 event changed\n• **Phone bank** (Sat Dec 12): new, announced",
+      "❌ **Sync failed** (hourly run): Action Network API 503",
+      "✅ **Sync** (hourly run): nothing changed\n⏳ Not finished; the next run carries on.",
       "✅ **Sync** (hourly run): nothing changed",
     ])
+  })
+
+  it("carries on when the last heartbeat was deleted by hand", async () => {
+    const { apis, report, posted } = setup()
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {})
+
+    await report(done())
+    apis.messages.clear()
+    await report(done())
+    await report(done())
+
+    expect(posted()).toEqual(["✅ **Sync** (hourly run): nothing changed"])
+    expect(errors).not.toHaveBeenCalled()
   })
 
   it("posts routine runs silently, but notifies about problems", async () => {
